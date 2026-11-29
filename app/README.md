@@ -138,6 +138,10 @@ Build, test and install from the `app/` folder:
 
 On Windows, use `gradlew.bat` instead of `./gradlew`.
 
+## Continuous integration
+
+`.github/workflows/app.yml` runs the unit tests, lint and the debug build on GitHub for every pull request that changes `app/`, and on `main`. The debug APK of each run can be downloaded from the run page on GitHub, under Artifacts, and installed on a phone with `adb install`.
+
 ## What was checked
 
 On a Linux machine without a phone or an emulator, with JDK 21 and Android SDK platform 37:
@@ -162,4 +166,4 @@ Other files there: `app/mobile/src/main/java/com/coachpocket/app/ble/PodBleClien
 - Install the app on your phone, open **Camera info** and paste the table in #17.
 - Set up a fake sleeve in the nRF Connect app on a second phone and follow the steps in #18. Write what happened in the issue.
 - Record 10 seconds on **Video test** at 30 and at 60 fps and check that `frametimes.csv` has one row per video frame (#20).
-- Add a GitHub Actions workflow that runs `./gradlew testDebugUnitTest lintDebug assembleDebug` in `app/` on every pull request that changes `app/`.
+- Run the two phone test above with the fake sleeve and write in #18 what the Sleeve screen shows after 5 minutes.
