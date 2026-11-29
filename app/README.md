@@ -18,7 +18,7 @@ The shot list, the replay and the analysis on the phone come in stage 2.
 |---|---|---|
 | Record a session | Player code and session details, video and hand sensor together, then a summary and a share button | #22 |
 | Sleeve | Bluetooth permission, scan, connect, link stats (board rate, samples that arrive, lost packets, ping round trip), start and stop streaming | #18, #19 |
-| Video test | Video only, at 30 or 60 fps, and how many frames got a time | #20 |
+| Video test | Video only, at 30, 60 or 120 fps, how many frames got a time, and the real frame rate of the file | #20 |
 | Camera info | Timestamp source and frame rates of each camera, copied as a table | #17 |
 
 ## Code
@@ -54,6 +54,10 @@ adb pull /sdcard/Android/data/il.ac.huji.buzzer/files/sessions/
 ```
 
 If the sleeve is not connected, only the video is recorded and the summary says so. If no time ping reply arrived, `hand.csv` is not written, because the sensor times cannot be put on the phone clock.
+
+## Frame rate
+
+The plan is to film at 120 fps: at 30 fps a frame is 33 ms, and the target for the release time is 20 ms. Up to 60 fps the app uses the normal video mode. At 120 fps it uses the CameraX high speed mode, which not every phone has, with slow motion turned off, so the file keeps real time. The app measures the real frame rate of each file from the frame times, because a phone can deliver fewer frames than asked, for example in low light. It is shown after each recording and saved in `meta.json` as `measured_fps`, with `frame_gaps` for dropped or late frames.
 
 ## One clock
 
