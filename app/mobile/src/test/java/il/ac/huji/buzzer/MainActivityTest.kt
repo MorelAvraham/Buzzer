@@ -40,6 +40,12 @@ class MainActivityTest {
     }
 
     @Test
+    fun sessionsScreenOpensWithNoRecordings() {
+        composeRule.onNodeWithText("Sessions on this phone").performClick()
+        composeRule.onNodeWithText("No recordings yet.").assertExists()
+    }
+
+    @Test
     fun opensCameraInfoAndGoesBack() {
         composeRule.onNodeWithText("Camera info").performClick()
         composeRule.onNodeWithText("Copy as a table for issue #17").assertExists()
