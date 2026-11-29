@@ -35,6 +35,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import il.ac.huji.buzzer.camera.VideoRecorder
 import il.ac.huji.buzzer.camera.VideoResult
+import il.ac.huji.buzzer.record.SessionFolders
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -61,6 +62,7 @@ fun VideoTestScreen(modifier: Modifier = Modifier) {
     val previewView = remember { PreviewView(context) }
 
     DisposableEffect(Unit) { onDispose { recorder.stop() } }
+    KeepScreenOn(recording)
 
     Column(
         modifier = modifier.fillMaxSize().padding(16.dp).verticalScroll(rememberScrollState()),
@@ -90,6 +92,10 @@ fun VideoTestScreen(modifier: Modifier = Modifier) {
             }
         }
 
+        if (!recording) {
+            val free = freeBytes(context, context.getExternalFilesDir("sessions") ?: context.filesDir)
+            SessionFolders.storageWarning(free, fps)?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+        }
         if (recording) {
             Button(onClick = { recorder.stop() }) { Text("Stop") }
         } else {

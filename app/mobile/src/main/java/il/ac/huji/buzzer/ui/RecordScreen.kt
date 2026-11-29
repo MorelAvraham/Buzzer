@@ -2,9 +2,7 @@ package il.ac.huji.buzzer.ui
 
 import android.Manifest
 import android.content.Context
-import android.content.Intent
 import android.content.pm.PackageManager
-import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.camera.view.PreviewView
@@ -39,17 +37,16 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
-import androidx.core.content.FileProvider
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import il.ac.huji.buzzer.ble.Link
 import il.ac.huji.buzzer.ble.SleeveConnection
 import il.ac.huji.buzzer.camera.VideoRecorder
 import il.ac.huji.buzzer.record.SessionController
+import il.ac.huji.buzzer.record.SessionFolders
 import il.ac.huji.buzzer.record.SessionForm
 import il.ac.huji.buzzer.record.SessionName
 import il.ac.huji.buzzer.record.SessionSummary
-import java.io.File
 
 /** Issue #22: record one session (video and hand sensor) and export the folder. */
 @Composable
@@ -77,6 +74,7 @@ fun RecordScreen(sleeve: SleeveConnection, modifier: Modifier = Modifier) {
     var cameraError by remember { mutableStateOf<String?>(null) }
 
     DisposableEffect(Unit) { onDispose { if (controller.isRunning) controller.stop() } }
+    KeepScreenOn(running)
 
     Column(
         modifier = modifier.fillMaxSize().padding(16.dp).verticalScroll(rememberScrollState()),
@@ -165,6 +163,11 @@ fun RecordScreen(sleeve: SleeveConnection, modifier: Modifier = Modifier) {
             modifier = Modifier.fillMaxWidth(),
         )
         Text("Before the first shot: tap the hand sensor against the ball in front of the camera (#23).")
+        if (!running) {
+            SessionFolders.storageWarning(freeBytes(context, SessionController.sessionsDir(context)), fps)?.let {
+                Text(it, color = MaterialTheme.colorScheme.error)
+            }
+        }
 
         if (running) {
             Button(onClick = { controller.stop() }) { Text("Stop") }
@@ -211,19 +214,8 @@ private fun SummaryPanel(context: Context, s: SessionSummary) {
         fontFamily = FontFamily.Monospace,
     )
     for (w in s.warnings) Text(w, color = MaterialTheme.colorScheme.error)
-    OutlinedButton(onClick = { share(context, s.files) }) { Text("Share the session files") }
+    OutlinedButton(onClick = { shareFiles(context, s.files, "Share session") }) { Text("Share the session files") }
 }
 
 private fun hasCameraPermission(context: Context) =
     context.checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
-
-/** Opens the Android share sheet with all files of the session, for example to Google Drive. */
-private fun share(context: Context, files: List<File>) {
-    val authority = "${context.packageName}.files"
-    val uris = ArrayList<Uri>(files.map { FileProvider.getUriForFile(context, authority, it) })
-    val intent = Intent(Intent.ACTION_SEND_MULTIPLE)
-        .setType("*/*")
-        .putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris)
-        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-    context.startActivity(Intent.createChooser(intent, "Share session"))
-}
