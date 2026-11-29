@@ -23,6 +23,8 @@ data class SessionMeta(
     val timestampSource: String,
     val videoFrames: Int,
     val matchedFrames: Int,
+    val measuredFps: Double? = null,
+    val frameGaps: Int = 0,
     // Sleeve
     val sleeveAddress: String?,
     val sensorRateHz: Int?,
@@ -53,6 +55,8 @@ data class SessionMeta(
             "timestamp_source" to timestampSource,
             "video_frames" to videoFrames,
             "matched_frames" to matchedFrames,
+            "measured_fps" to measuredFps,
+            "frame_gaps" to frameGaps,
             "sleeve_address" to sleeveAddress,
             "firmware_version" to firmwareVersion,
             "sleeve_version" to sleeveVersion,

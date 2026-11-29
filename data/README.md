@@ -67,7 +67,7 @@ There is one row for every frame in the video file. If the camera timestamp sour
 | `rim_x_px`, `rim_y_px` | Centre of the rim in pixels |
 | `floor_y_px` | Image row of the floor under the hoop |
 
-**Session details** (`meta.json`): phone model, frame rate, sensor sample rate, firmware version, sleeve version, camera distance and side, shot type, number of shots, notes.
+**Session details** (`meta.json`): phone model, frame rate asked for and measured (`measured_fps`), sensor sample rate, firmware version, sleeve version, camera distance and side, shot type, number of shots, notes.
 
 ## Good first tasks
 

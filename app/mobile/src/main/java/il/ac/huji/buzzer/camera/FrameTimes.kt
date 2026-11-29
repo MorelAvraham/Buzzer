@@ -89,6 +89,22 @@ object FrameTimes {
         }
     }
 
+    /**
+     * The frame rate the video really has, from the frame times: one second divided by the median
+     * gap between frames. The phone can record at a lower rate than asked, for example in low light.
+     */
+    fun measuredFps(frames: List<VideoFrameTime>): Double? {
+        val gap = medianGap(frames.map { it.sensorTsNs }.sorted()) ?: return null
+        return 1e9 / gap
+    }
+
+    /** Gaps longer than 1.5 normal frames: dropped or late frames. */
+    fun longGaps(frames: List<VideoFrameTime>): Int {
+        val ts = frames.map { it.sensorTsNs }.sorted()
+        val gap = medianGap(ts) ?: return 0
+        return ts.zipWithNext { a, b -> b - a }.count { it > gap * 3 / 2 }
+    }
+
     /** Writes frametimes.csv as described in data/README.md. */
     fun writeCsv(out: Writer, frames: List<VideoFrameTime>, offsetNs: Long) {
         out.write(HEADER)

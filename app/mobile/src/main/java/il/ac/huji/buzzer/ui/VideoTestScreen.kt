@@ -40,6 +40,12 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
+/**
+ * Frame rates to try. 120 fps uses the high speed mode, which not every phone has. The plan is 120 fps:
+ * at 30 fps a frame is 33 ms, and the target for the release time is 20 ms.
+ */
+val FRAME_RATES = listOf(30, 60, 120)
+
 /** Issue #20: record a video and write the phone clock time of every frame. */
 @Composable
 fun VideoTestScreen(modifier: Modifier = Modifier) {
@@ -75,7 +81,7 @@ fun VideoTestScreen(modifier: Modifier = Modifier) {
 
         Text("Frame rate:")
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            for (f in listOf(30, 60)) {
+            for (f in FRAME_RATES) {
                 FilterChip(
                     selected = f == fps,
                     onClick = { if (!recording) fps = f },
@@ -105,6 +111,8 @@ fun VideoTestScreen(modifier: Modifier = Modifier) {
                     "Video frames: ${r.videoFrames}",
                     "Matched to a camera report: ${r.matchedFrames}",
                     "Camera reports: ${r.reportedFrames}",
+                    "Real frame rate: ${r.measuredFps?.let { String.format(Locale.ROOT, "%.1f", it) } ?: "?"} fps",
+                    "Dropped or late frames: ${r.longGaps}",
                     "Timestamp source: ${r.timestampSource}",
                     "Folder: ${r.video.parentFile?.absolutePath}",
                 ).joinToString("\n"),

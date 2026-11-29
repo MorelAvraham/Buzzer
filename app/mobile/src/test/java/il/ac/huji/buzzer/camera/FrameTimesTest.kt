@@ -85,4 +85,19 @@ class FrameTimesTest {
         assertEquals("0,1002.000,1000000000,1", lines[1])
         assertEquals("1,1018.667,1016666667,0", lines[2])
     }
+
+    @Test
+    fun measuresTheRealFrameRate() {
+        // Asked for 120 fps, but the phone delivered 100 fps with two dropped frames.
+        val ts = (0 until 300).filter { it != 50 && it != 51 && it != 200 }.map { it * 10_000_000L }
+        val frames = ts.mapIndexed { k, t -> VideoFrameTime(k, t, true) }
+        assertEquals(100.0, FrameTimes.measuredFps(frames)!!, 0.01)
+        assertEquals(2, FrameTimes.longGaps(frames))
+    }
+
+    @Test
+    fun noFrameRateFromOneFrame() {
+        assertEquals(null, FrameTimes.measuredFps(listOf(VideoFrameTime(0, 0, true))))
+        assertEquals(0, FrameTimes.longGaps(emptyList()))
+    }
 }

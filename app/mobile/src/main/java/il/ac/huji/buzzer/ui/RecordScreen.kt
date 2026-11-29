@@ -147,7 +147,7 @@ fun RecordScreen(sleeve: SleeveConnection, modifier: Modifier = Modifier) {
         }
         Text("Video frame rate:")
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            for (f in listOf(30, 60)) {
+            for (f in FRAME_RATES) {
                 FilterChip(selected = fps == f, onClick = { if (!running) fps = f }, label = { Text("$f fps") })
             }
         }
@@ -202,6 +202,8 @@ private fun SummaryPanel(context: Context, s: SessionSummary) {
         listOf(
             "Folder: ${s.folder.name}",
             "Video frames: ${s.video?.videoFrames ?: 0} (matched ${s.video?.matchedFrames ?: 0})",
+            "Real frame rate: ${s.video?.measuredFps?.let { String.format(java.util.Locale.ROOT, "%.1f", it) } ?: "?"} fps",
+            "Dropped or late frames: ${s.video?.longGaps ?: 0}",
             "Sensor samples: ${s.sensorSamples}",
             "Clock pings: ${s.clockPings}",
             "Files:",
