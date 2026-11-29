@@ -65,7 +65,7 @@ Range codes in `flags`:
 | 4 | | ±2000 dps |
 | 5 | | ±4000 dps |
 
-The app decoder for this draft is `app/mobile/src/main/java/il/ac/huji/buzzer/ble/SensorPacketDecoder.kt`, with tests that show example packets byte by byte.
+The app decoder for this draft is `app/mobile/src/main/java/il/ac/huji/buzzer/ble/SensorPacketDecoder.kt`, with tests that show example packets byte by byte. The app also has an encoder, `ble/SensorPacketEncoder.kt`, and a fake sleeve that streams packets and answers pings over real Bluetooth (`fake/`). Its packets are a working example for the firmware.
 
 ### Control commands
 
