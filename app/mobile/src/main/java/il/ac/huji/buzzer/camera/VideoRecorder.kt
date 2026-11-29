@@ -16,10 +16,12 @@ import androidx.camera.camera2.interop.Camera2Interop
 import androidx.camera.camera2.interop.ExperimentalCamera2Interop
 import androidx.camera.core.Camera
 import androidx.camera.core.CameraSelector
+import androidx.camera.core.DynamicRange
 import androidx.camera.core.Preview
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.video.FallbackStrategy
 import androidx.camera.video.FileOutputOptions
+import androidx.camera.video.HighSpeedVideoSessionConfig
 import androidx.camera.video.Quality
 import androidx.camera.video.QualitySelector
 import androidx.camera.video.Recorder
@@ -41,6 +43,10 @@ data class VideoResult(
     val reportedFrames: Int,
     val timestampSource: String,
     val error: String?,
+    /** The frame rate the file really has, from the frame times. Null if it could not be measured. */
+    val measuredFps: Double? = null,
+    /** Gaps longer than 1.5 frames: dropped or late frames. */
+    val longGaps: Int = 0,
 )
 
 /**
@@ -75,33 +81,89 @@ class VideoRecorder(context: Context) {
         }
     }
 
-    /** Connects the back camera to [previewView] and gets ready to record at [fps] frames per second. */
+    /**
+     * Connects the back camera to [previewView] and gets ready to record at [fps] frames per second.
+     * Up to 60 fps uses the normal video mode. Above that it uses the high speed mode, which not every
+     * phone has. If it is missing, [onError] says so.
+     */
     fun bind(owner: LifecycleOwner, previewView: PreviewView, fps: Int, onError: (String) -> Unit) {
         val future = ProcessCameraProvider.getInstance(app)
         future.addListener({
             try {
                 val provider = future.get()
-                val range = Range(fps, fps)
-
-                val previewBuilder = Preview.Builder().setTargetFrameRate(range)
-                // One callback per capture session. It sees every frame, for preview and video alike.
-                Camera2Interop.Extender(previewBuilder).setSessionCaptureCallback(captureCallback)
-                val preview = previewBuilder.build().also { it.surfaceProvider = previewView.surfaceProvider }
-
-                val recorder = Recorder.Builder()
-                    .setQualitySelector(
-                        QualitySelector.from(Quality.FHD, FallbackStrategy.lowerQualityOrHigherThan(Quality.FHD)),
-                    )
-                    .build()
-                val capture = VideoCapture.Builder(recorder).setTargetFrameRate(range).build()
-
                 provider.unbindAll()
-                camera = provider.bindToLifecycle(owner, CameraSelector.DEFAULT_BACK_CAMERA, preview, capture)
-                videoCapture = capture
+                videoCapture = null
+                camera = if (fps > MAX_NORMAL_FPS) {
+                    bindHighSpeed(provider, owner, previewView, fps, onError)
+                } else {
+                    bindNormal(provider, owner, previewView, fps)
+                }
             } catch (e: Exception) {
-                onError("Camera could not start: ${e.message}")
+                onError("Camera could not start at $fps fps: ${e.message}")
             }
         }, mainExecutor)
+    }
+
+    private fun preview(previewView: PreviewView, range: Range<Int>?): Preview {
+        val builder = Preview.Builder()
+        if (range != null) builder.setTargetFrameRate(range)
+        // One callback per capture session. It sees every frame, for preview and video alike.
+        Camera2Interop.Extender(builder).setSessionCaptureCallback(captureCallback)
+        return builder.build().also { it.surfaceProvider = previewView.surfaceProvider }
+    }
+
+    private fun bindNormal(
+        provider: ProcessCameraProvider,
+        owner: LifecycleOwner,
+        previewView: PreviewView,
+        fps: Int,
+    ): Camera {
+        val range = Range(fps, fps)
+        val recorder = Recorder.Builder()
+            .setQualitySelector(
+                QualitySelector.from(Quality.FHD, FallbackStrategy.lowerQualityOrHigherThan(Quality.FHD)),
+            )
+            .build()
+        val capture = VideoCapture.Builder(recorder).setTargetFrameRate(range).build()
+        val cam = provider.bindToLifecycle(owner, CameraSelector.DEFAULT_BACK_CAMERA, preview(previewView, range), capture)
+        videoCapture = capture
+        return cam
+    }
+
+    private fun bindHighSpeed(
+        provider: ProcessCameraProvider,
+        owner: LifecycleOwner,
+        previewView: PreviewView,
+        fps: Int,
+        onError: (String) -> Unit,
+    ): Camera? {
+        val info = provider.getCameraInfo(CameraSelector.DEFAULT_BACK_CAMERA)
+        val qualities = Recorder.getHighSpeedVideoCapabilities(info)
+            ?.getSupportedQualities(DynamicRange.SDR)
+            .orEmpty()
+        if (qualities.isEmpty()) {
+            onError("This phone has no high speed video mode on the back camera. Use 60 or 30 fps.")
+            return null
+        }
+        // Prefer Full HD, then HD, then whatever the phone offers.
+        val quality = listOf(Quality.FHD, Quality.HD).firstOrNull { it in qualities } ?: qualities.first()
+        val recorder = Recorder.Builder().setQualitySelector(QualitySelector.from(quality)).build()
+        val capture = VideoCapture.withOutput(recorder)
+        val range = Range(fps, fps)
+        val config = HighSpeedVideoSessionConfig.Builder(capture)
+            .setPreview(preview(previewView, null))
+            .setFrameRateRange(range)
+            // Slow motion would stretch the time stamps in the file and break frametimes.csv.
+            .setSlowMotionEnabled(false)
+            .build()
+        val ranges = info.getSupportedFrameRateRanges(config)
+        if (range !in ranges) {
+            onError("$fps fps is not offered in high speed mode. Offered: ${ranges.joinToString()}")
+            return null
+        }
+        val cam = provider.bindToLifecycle(owner, CameraSelector.DEFAULT_BACK_CAMERA, config)
+        videoCapture = capture
+        return cam
     }
 
     /** Starts recording to [videoFile]. frametimes.csv is written next to it, as [frameTimesFile]. */
@@ -137,7 +199,11 @@ class VideoRecorder(context: Context) {
             val aligned = FrameTimes.align(reported.map { it.sensorTsNs }, pts)
             val offset = FrameTimes.clockOffsetNs(reported, realtimeSource = source == "REALTIME")
             frameTimesFile.bufferedWriter().use { FrameTimes.writeCsv(it, aligned, offset) }
-            VideoResult(videoFile, frameTimesFile, aligned.size, aligned.count { it.matched }, reported.size, source, null)
+            VideoResult(
+                videoFile, frameTimesFile, aligned.size, aligned.count { it.matched }, reported.size, source, null,
+                measuredFps = FrameTimes.measuredFps(aligned),
+                longGaps = FrameTimes.longGaps(aligned),
+            )
         } catch (e: Exception) {
             failed(videoFile, "Frame times could not be written: ${e.message}")
         }
@@ -153,6 +219,9 @@ class VideoRecorder(context: Context) {
         VideoResult(video, null, 0, 0, frames.size, timestampSource(), message)
 
     companion object {
+        /** Above this the high speed mode is used. */
+        const val MAX_NORMAL_FPS = 60
+
         /** Presentation times of the video frames in the file, in microseconds, sorted. */
         fun readVideoPtsUs(file: File): List<Long> {
             val extractor = MediaExtractor()
