@@ -132,6 +132,8 @@ class SessionController(
             timestampSource = result.timestampSource,
             videoFrames = result.videoFrames,
             matchedFrames = result.matchedFrames,
+            measuredFps = result.measuredFps,
+            frameGaps = result.longGaps,
             sleeveAddress = if (sensor != null) stats.address else null,
             sensorRateHz = if (sensor != null) run.form.sensorRateHz else null,
             sensorSamples = sensor?.sampleCount ?: 0,
