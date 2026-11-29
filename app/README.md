@@ -17,6 +17,7 @@ The shot list, the replay and the analysis on the phone come in stage 2.
 | Screen | What it does | Issue |
 |---|---|---|
 | Record a session | Player code and session details, video and hand sensor together, then a summary and a share button | #22 |
+| Sessions on this phone | Every recording folder with its size, which files are missing, share and delete | #22 |
 | Sleeve | Bluetooth permission, scan, connect, link stats (board rate, samples that arrive, lost packets, ping round trip), start and stop streaming | #18, #19 |
 | Video test | Video only, at 30, 60 or 120 fps, how many frames got a time, and the real frame rate of the file | #20 |
 | Camera info | Timestamp source and frame rates of each camera, copied as a table | #17 |
@@ -52,6 +53,8 @@ The shot list, the replay and the analysis on the phone come in stage 2.
 ```bash
 adb pull /sdcard/Android/data/il.ac.huji.buzzer/files/sessions/
 ```
+
+Older sessions can be shared or deleted later on **Sessions on this phone**. The screen stays on during a recording, because Android stops the camera when it turns off. Before a recording the app warns if the phone has room for less than about 10 minutes of video (an estimate from typical Full HD bit rates).
 
 If the sleeve is not connected, only the video is recorded and the summary says so. If no time ping reply arrived, `hand.csv` is not written, because the sensor times cannot be put on the phone clock.
 
