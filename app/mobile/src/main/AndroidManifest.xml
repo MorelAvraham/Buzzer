@@ -8,6 +8,8 @@
         android:usesPermissionFlags="neverForLocation"
         tools:targetApi="s" />
     <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
+    <!-- Only for the fake sleeve test mode, where this phone acts as the sleeve. -->
+    <uses-permission android:name="android.permission.BLUETOOTH_ADVERTISE" />
 
     <!-- BLE on Android 10 and 11, where scanning needs location. -->
     <uses-permission
