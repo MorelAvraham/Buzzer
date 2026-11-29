@@ -27,6 +27,8 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import il.ac.huji.buzzer.ui.CameraInfoScreen
+import il.ac.huji.buzzer.ui.FakeSleeveScreen
+import il.ac.huji.buzzer.ui.FakeSleeveViewModel
 import il.ac.huji.buzzer.ui.RecordScreen
 import il.ac.huji.buzzer.ui.SessionsScreen
 import il.ac.huji.buzzer.ui.SleeveScreen
@@ -41,6 +43,7 @@ enum class Screen(val title: String) {
     SLEEVE("Sleeve"),
     VIDEO_TEST("Video test"),
     CAMERA_INFO("Camera info"),
+    FAKE_SLEEVE("Fake sleeve (test)"),
 }
 
 class MainActivity : ComponentActivity() {
@@ -56,7 +59,10 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-fun BuzzerApp(sleeve: SleeveViewModel = viewModel()) {
+fun BuzzerApp(
+    sleeve: SleeveViewModel = viewModel(),
+    fake: FakeSleeveViewModel = viewModel(),
+) {
     var screen by rememberSaveable { mutableStateOf(Screen.HOME) }
     BackHandler(enabled = screen != Screen.HOME) { screen = Screen.HOME }
     Scaffold(modifier = Modifier.fillMaxSize()) { padding ->
@@ -68,6 +74,7 @@ fun BuzzerApp(sleeve: SleeveViewModel = viewModel()) {
             Screen.SLEEVE -> SleeveScreen(sleeve.connection, modifier = inner)
             Screen.VIDEO_TEST -> VideoTestScreen(modifier = inner)
             Screen.CAMERA_INFO -> CameraInfoScreen(modifier = inner)
+            Screen.FAKE_SLEEVE -> FakeSleeveScreen(fake, modifier = inner)
         }
     }
 }

@@ -46,6 +46,12 @@ class MainActivityTest {
     }
 
     @Test
+    fun fakeSleeveScreenAsksForBluetoothPermission() {
+        composeRule.onNodeWithText("Fake sleeve (test)").performClick()
+        composeRule.onNodeWithText("Allow Bluetooth").assertExists()
+    }
+
+    @Test
     fun opensCameraInfoAndGoesBack() {
         composeRule.onNodeWithText("Camera info").performClick()
         composeRule.onNodeWithText("Copy as a table for issue #17").assertExists()

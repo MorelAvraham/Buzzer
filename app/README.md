@@ -21,6 +21,7 @@ The shot list, the replay and the analysis on the phone come in stage 2.
 | Sleeve | Bluetooth permission, scan, connect, link stats (board rate, samples that arrive, lost packets, ping round trip), start and stop streaming | #18, #19 |
 | Video test | Video only, at 30, 60 or 120 fps, how many frames got a time, and the real frame rate of the file | #20 |
 | Camera info | Timestamp source and frame rates of each camera, copied as a table | #17 |
+| Fake sleeve (test) | Makes a second phone act as the sleeve over Bluetooth, with made-up hand data, so the app can be tested before the sleeve exists | #18, #22, #23 |
 
 ## Code
 
@@ -57,6 +58,15 @@ adb pull /sdcard/Android/data/il.ac.huji.buzzer/files/sessions/
 Older sessions can be shared or deleted later on **Sessions on this phone**. The screen stays on during a recording, because Android stops the camera when it turns off. Before a recording the app warns if the phone has room for less than about 10 minutes of video (an estimate from typical Full HD bit rates).
 
 If the sleeve is not connected, only the video is recorded and the summary says so. If no time ping reply arrived, `hand.csv` is not written, because the sensor times cannot be put on the phone clock.
+
+## Test with two phones, before the sleeve exists
+
+1. Install the app on two phones.
+2. Phone B: open **Fake sleeve (test)** and press **Start the fake sleeve**.
+3. Phone A: open **Sleeve**, scan, connect to phone B, press **Start streaming**. The board rate, the samples that arrive, the lost packets and the ping round trip should update.
+4. Phone A: open **Record a session**, record a minute, and check the four files on **Sessions on this phone**.
+
+The fake data is made up: a still hand with a wrist snap every 4 seconds. The fake board clock wraps about 95 s after phone B starts and runs 50 ppm fast, so a recording longer than that also tests the clock handling. When the link cannot keep up, phone B drops packets and the `seq` counter jumps, as the real board would. The packet code of the fake sleeve (`ble/SensorPacketEncoder.kt`, `fake/FakeSleeve.kt`) can serve as a reference for the firmware.
 
 ## Frame rate
 
