@@ -91,7 +91,7 @@ Proposed in #16. Change them in `mobile/build.gradle.kts` and here if the team d
 | Compile and target SDK | API 37 | Latest stable SDK in November 2026 |
 | Gradle module | `:mobile` | One module for now. The planned modules are packages inside it |
 
-Tool versions: Gradle 9.9.1 (wrapper), Android Gradle Plugin 9.5.1, Kotlin 2.4.21, Compose BOM 2026.09.00, JDK 17 or newer. All library versions are in `gradle/libs.versions.toml`.
+Tool versions: Gradle 9.9.1 (wrapper), Android Gradle Plugin 9.5.1, Kotlin 2.4.21, Compose BOM 2026.09.00, JDK 21 or newer (the Robolectric tests need Java 21, Android Studio comes with it). All library versions are in `gradle/libs.versions.toml`.
 
 ## Files
 
