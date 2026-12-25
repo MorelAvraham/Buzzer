@@ -1,0 +1,116 @@
+package il.ac.huji.buzzer.record
+
+import android.Manifest
+import android.app.Application
+import android.bluetooth.BluetoothManager
+import android.os.Looper
+import androidx.test.core.app.ApplicationProvider
+import il.ac.huji.buzzer.NoCamera
+import il.ac.huji.buzzer.ble.BuzzerGatt
+import il.ac.huji.buzzer.ble.SleeveConnection
+import il.ac.huji.buzzer.ble.TestPackets
+import il.ac.huji.buzzer.camera.VideoRecorder
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import java.io.File
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import java.util.concurrent.TimeUnit
+
+/** One session with a link that misbehaves. The camera is a stand-in, the link is told what happens to it. */
+@RunWith(RobolectricTestRunner::class)
+@Config(shadows = [NoCamera::class], instrumentedPackages = ["il.ac.huji.buzzer.camera"])
+class SessionControllerTest {
+    private val app = ApplicationProvider.getApplicationContext<Application>()
+    private lateinit var sleeve: SleeveConnection
+    private lateinit var controller: SessionController
+    private var summary: SessionSummary? = null
+
+    private fun idle(ms: Long) = shadowOf(Looper.getMainLooper()).idleFor(ms, TimeUnit.MILLISECONDS)
+
+    private fun meta(): String = summary!!.files.single { it.name.endsWith("_meta.json") }.readText()
+
+    /** One packet and one answered clock check, so hand.csv can be written. */
+    private fun data(seq: Int, atMs: Double) {
+        sleeve.onNotification(BuzzerGatt.SENSOR_DATA, TestPackets.encode(seq = seq, t0Us = (atMs * 1000).toLong(), n = 10), atMs)
+        val echo = sleeve.rememberPing(atMs)
+        val reply = ByteBuffer.allocate(9).order(ByteOrder.LITTLE_ENDIAN).put(0x20).putInt(echo.toInt()).putInt((atMs * 1000).toInt()).array()
+        sleeve.onNotification(BuzzerGatt.STATUS, reply, atMs + 10)
+    }
+
+    @Before
+    fun connect() {
+        NoCamera.reset()
+        shadowOf(app).grantPermissions(Manifest.permission.BLUETOOTH_SCAN, Manifest.permission.BLUETOOTH_CONNECT)
+        shadowOf(app.getSystemService(BluetoothManager::class.java).adapter).setEnabled(true)
+        sleeve = SleeveConnection(app)
+        sleeve.connect("02:00:00:00:00:01")
+        sleeve.linkReady()
+        controller = SessionController(app, sleeve, VideoRecorder(app))
+        assertTrue(controller.start(SessionForm(player = "P01")) { summary = it })
+        assertTrue(controller.recordsSensor)
+        data(0, 1_000.0)
+    }
+
+    @Test
+    fun aQuietSessionHasNoWordAboutTheLink() {
+        data(1, 1_040.0)
+        controller.stop()
+        assertEquals(listOf(NoCamera.NO_VIDEO), summary!!.warnings)
+        assertEquals(20, summary!!.sensorSamples)
+        assertTrue(meta().contains("\"sleeve_disconnects\": 0"))
+        assertNotNull(summary!!.files.singleOrNull { it.name.endsWith("_hand.csv") })
+        assertFalse(controller.isRunning)
+    }
+
+    @Test
+    fun aDropThatComesBackIsWrittenDown() {
+        sleeve.linkLost(null, 8)
+        idle(SleeveConnection.retryDelayMs(1))
+        sleeve.linkReady()
+        data(0, 3_000.0)
+        controller.stop()
+        assertTrue(summary!!.warnings.any { it.startsWith("The sleeve disconnected once during the recording and came back.") })
+        assertTrue(meta().contains("\"sleeve_disconnects\": 1"))
+        // The samples from before and after the drop are both in the file.
+        assertEquals(20, summary!!.sensorSamples)
+    }
+
+    @Test
+    fun aDropThatStaysIsWrittenDown() {
+        sleeve.linkLost(null, 8)
+        controller.stop()
+        assertTrue(summary!!.warnings.any { it.startsWith("The sleeve disconnected during the recording and did not come back.") })
+        assertTrue(meta().contains("\"sleeve_disconnects\": 1"))
+        // What arrived before the drop is kept.
+        assertEquals(10, summary!!.sensorSamples)
+    }
+
+    @Test
+    fun aSecondStartIsRefusedAndTheFirstGoesOn() {
+        assertFalse(controller.start(SessionForm(player = "P02")) { error("the second session must not run") })
+        assertEquals(1, NoCamera.starts)
+        controller.stop()
+        assertTrue(summary!!.folder.name.contains("_P01_"))
+    }
+
+    @Test
+    fun withoutASleeveOnlyTheVideoIsRecorded() {
+        controller.stop()
+        sleeve.disconnect()
+        summary = null
+        assertTrue(controller.start(SessionForm(player = "P03")) { summary = it })
+        assertFalse(controller.recordsSensor)
+        controller.stop()
+        assertTrue(summary!!.warnings.contains("The sleeve was not connected. Only the video was recorded."))
+        assertTrue(meta().contains("\"sleeve_disconnects\": null"))
+    }
+}

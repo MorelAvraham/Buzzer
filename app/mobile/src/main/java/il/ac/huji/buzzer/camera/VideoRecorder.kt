@@ -18,6 +18,8 @@ import androidx.camera.core.Camera
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.DynamicRange
 import androidx.camera.core.Preview
+import androidx.camera.core.resolutionselector.AspectRatioStrategy
+import androidx.camera.core.resolutionselector.ResolutionSelector
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.video.FallbackStrategy
 import androidx.camera.video.FileOutputOptions
@@ -64,9 +66,17 @@ class VideoRecorder(context: Context) {
 
     @Volatile
     private var collecting = false
+    private var provider: ProcessCameraProvider? = null
     private var camera: Camera? = null
     private var videoCapture: VideoCapture<Recorder>? = null
     private var recording: Recording? = null
+    private var timestampSource = "unknown"
+
+    /** Counts the calls to [bind] and [unbind], so an answer that comes late from an older call is dropped. */
+    private var bindCall = 0
+
+    /** Which way up the next video is saved, as a Surface.ROTATION value. Null until the screen says so. */
+    private var targetRotation: Int? = null
 
     val isRecording: Boolean get() = recording != null
 
@@ -84,29 +94,72 @@ class VideoRecorder(context: Context) {
     /**
      * Connects the back camera to [previewView] and gets ready to record at [fps] frames per second.
      * Up to 60 fps uses the normal video mode. Above that it uses the high speed mode, which not every
-     * phone has. If it is missing, [onError] says so.
+     * phone has. Then [onReady] is called, or [onError] with what went wrong.
+     *
+     * A call during a recording is ignored: a new camera setup would end the video.
      */
-    fun bind(owner: LifecycleOwner, previewView: PreviewView, fps: Int, onError: (String) -> Unit) {
+    fun bind(owner: LifecycleOwner, previewView: PreviewView, fps: Int, onReady: () -> Unit, onError: (String) -> Unit) {
+        if (recording != null) return
+        val call = ++bindCall
         val future = ProcessCameraProvider.getInstance(app)
         future.addListener({
+            if (call != bindCall || recording != null) return@addListener
             try {
-                val provider = future.get()
-                provider.unbindAll()
+                val p = future.get()
+                provider = p
+                p.unbindAll()
                 videoCapture = null
                 camera = if (fps > MAX_NORMAL_FPS) {
-                    bindHighSpeed(provider, owner, previewView, fps, onError)
+                    bindHighSpeed(p, owner, previewView, fps, onError)
                 } else {
-                    bindNormal(provider, owner, previewView, fps)
+                    bindNormal(p, owner, previewView, fps)
+                }
+                if (camera != null) {
+                    timestampSource = readTimestampSource()
+                    targetRotation?.let { videoCapture?.targetRotation = it }
+                    onReady()
                 }
             } catch (e: Exception) {
-                onError("Camera could not start at $fps fps: ${e.message}")
+                camera = null
+                videoCapture = null
+                onError("The camera could not start at $fps fps: ${e.message ?: e.javaClass.simpleName}")
             }
         }, mainExecutor)
     }
 
+    /**
+     * Lets go of the camera, so it is not kept on while another screen is open.
+     * During a recording nothing happens: stop first, the camera is released by the caller afterwards.
+     */
+    fun unbind() {
+        if (recording != null) return
+        bindCall++
+        runCatching { provider?.unbindAll() }
+        camera = null
+        videoCapture = null
+    }
+
+    /**
+     * Saves the next video the right way up for a phone held at [rotation] (a Surface.ROTATION value).
+     * The screen can be locked upright while the phone lies on its side, so this follows the phone
+     * itself and not the screen. A video that is being recorded keeps the direction it started with.
+     */
+    fun setTargetRotation(rotation: Int) {
+        targetRotation = rotation
+        if (recording == null) videoCapture?.targetRotation = rotation
+    }
+
     private fun preview(previewView: PreviewView, range: Range<Int>?): Preview {
         val builder = Preview.Builder()
-        if (range != null) builder.setTargetFrameRate(range)
+        if (range != null) {
+            builder.setTargetFrameRate(range)
+            // The same shape as the Full HD video, so the picture on the screen is what the file gets.
+            builder.setResolutionSelector(
+                ResolutionSelector.Builder()
+                    .setAspectRatioStrategy(AspectRatioStrategy.RATIO_16_9_FALLBACK_AUTO_STRATEGY)
+                    .build(),
+            )
+        }
         // One callback per capture session. It sees every frame, for preview and video alike.
         Camera2Interop.Extender(builder).setSessionCaptureCallback(captureCallback)
         return builder.build().also { it.surfaceProvider = previewView.surfaceProvider }
@@ -169,21 +222,23 @@ class VideoRecorder(context: Context) {
     /** Starts recording to [videoFile]. frametimes.csv is written next to it, as [frameTimesFile]. */
     @SuppressLint("MissingPermission") // No audio, so only the camera permission is needed.
     fun start(videoFile: File, frameTimesFile: File, onDone: (VideoResult) -> Unit) {
-        val capture = videoCapture ?: return onDone(failed(videoFile, "Camera is not ready"))
+        if (recording != null) return onDone(failed(videoFile, "A recording is already running."))
+        val capture = videoCapture ?: return onDone(failed(videoFile, CAMERA_NOT_READY))
         frames.clear()
         collecting = true
         val options = FileOutputOptions.Builder(videoFile).build()
-        recording = capture.output.prepareRecording(app, options).start(mainExecutor) { event ->
-            if (event is VideoRecordEvent.Finalize) {
-                collecting = false
-                recording = null
-                val result = if (event.hasError() && event.error != VideoRecordEvent.Finalize.ERROR_NONE) {
-                    failed(videoFile, "Recording error ${event.error}: ${event.cause?.message}")
-                } else {
-                    finish(videoFile, frameTimesFile)
+        recording = try {
+            capture.output.prepareRecording(app, options).start(mainExecutor) { event ->
+                if (event is VideoRecordEvent.Finalize) {
+                    collecting = false
+                    recording = null
+                    onDone(finish(videoFile, frameTimesFile, endMessage(event.error, event.cause?.message)))
                 }
-                onDone(result)
             }
+        } catch (e: Exception) {
+            // For example when the camera was closed between the check above and this call.
+            collecting = false
+            return onDone(failed(videoFile, "The recording could not start: ${e.message ?: e.javaClass.simpleName}"))
         }
     }
 
@@ -191,8 +246,16 @@ class VideoRecorder(context: Context) {
         recording?.stop()
     }
 
-    private fun finish(videoFile: File, frameTimesFile: File): VideoResult {
-        val source = timestampSource()
+    /**
+     * Writes the frame times if the file has video in it, also after an early end. CameraX keeps what was
+     * recorded when the camera stops or the phone runs out of space, so the file decides, not the error.
+     */
+    private fun finish(videoFile: File, frameTimesFile: File, early: String?): VideoResult {
+        if (!videoFile.exists() || videoFile.length() == 0L) {
+            videoFile.delete()
+            return failed(videoFile, early ?: "No video was saved.")
+        }
+        val source = timestampSource
         val reported = synchronized(frames) { frames.toList() }
         return try {
             val pts = readVideoPtsUs(videoFile)
@@ -200,27 +263,46 @@ class VideoRecorder(context: Context) {
             val offset = FrameTimes.clockOffsetNs(reported, realtimeSource = source == "REALTIME")
             frameTimesFile.bufferedWriter().use { FrameTimes.writeCsv(it, aligned, offset) }
             VideoResult(
-                videoFile, frameTimesFile, aligned.size, aligned.count { it.matched }, reported.size, source, null,
+                videoFile, frameTimesFile, aligned.size, aligned.count { it.matched }, reported.size, source, early,
                 measuredFps = FrameTimes.measuredFps(aligned),
                 longGaps = FrameTimes.longGaps(aligned),
             )
         } catch (e: Exception) {
-            failed(videoFile, "Frame times could not be written: ${e.message}")
+            failed(videoFile, listOfNotNull(early, "The frame times could not be written: ${e.message}").joinToString(" "))
         }
     }
 
-    private fun timestampSource(): String {
+    private fun readTimestampSource(): String {
         val info = camera?.cameraInfo ?: return "unknown"
         val value = Camera2CameraInfo.from(info).getCameraCharacteristic(CameraCharacteristics.SENSOR_INFO_TIMESTAMP_SOURCE)
         return if (value == CameraMetadata.SENSOR_INFO_TIMESTAMP_SOURCE_REALTIME) "REALTIME" else "UNKNOWN"
     }
 
     private fun failed(video: File, message: String) =
-        VideoResult(video, null, 0, 0, frames.size, timestampSource(), message)
+        VideoResult(video, null, 0, 0, frames.size, timestampSource, message)
 
     companion object {
         /** Above this the high speed mode is used. */
         const val MAX_NORMAL_FPS = 60
+
+        const val CAMERA_NOT_READY = "The camera was not ready. No video was recorded."
+        const val CAMERA_STOPPED =
+            "The camera stopped before the end, for example because the app left the screen. The video is saved up to that moment."
+
+        /** Why a recording ended by itself, in words, or null if it ended because we stopped it. */
+        fun endMessage(error: Int, cause: String?): String? = when (error) {
+            VideoRecordEvent.Finalize.ERROR_NONE -> null
+            VideoRecordEvent.Finalize.ERROR_SOURCE_INACTIVE -> CAMERA_STOPPED
+            VideoRecordEvent.Finalize.ERROR_INSUFFICIENT_STORAGE ->
+                "The phone ran out of space. The video is saved up to that moment."
+            VideoRecordEvent.Finalize.ERROR_FILE_SIZE_LIMIT_REACHED ->
+                "The video file reached the largest size the phone allows. The video is saved up to that moment."
+            VideoRecordEvent.Finalize.ERROR_DURATION_LIMIT_REACHED ->
+                "The video reached the longest length the phone allows. The video is saved up to that moment."
+            VideoRecordEvent.Finalize.ERROR_NO_VALID_DATA ->
+                "The recording was too short. No video was saved."
+            else -> "The camera reported a problem (code $error${cause?.let { ", $it" } ?: ""}). Check the video before you use it."
+        }
 
         /** Presentation times of the video frames in the file, in microseconds, sorted. */
         fun readVideoPtsUs(file: File): List<Long> {

@@ -9,6 +9,6 @@ class SleeveViewModel(app: Application) : AndroidViewModel(app) {
     val connection = SleeveConnection(app)
 
     override fun onCleared() {
-        connection.disconnect()
+        connection.close()
     }
 }

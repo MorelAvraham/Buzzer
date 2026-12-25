@@ -1,20 +1,61 @@
 package il.ac.huji.buzzer
 
+import android.Manifest
+import android.app.Application
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextInput
+import androidx.test.core.app.ApplicationProvider
+import il.ac.huji.buzzer.record.SessionController
+import il.ac.huji.buzzer.ui.AppSettings
+import il.ac.huji.buzzer.ui.ThemeChoice
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Assert.assertEquals
+import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import java.io.File
 
 // Starts MainActivity with Robolectric on the laptop and checks the screens.
 // This does not replace opening the app on a real phone.
 @RunWith(RobolectricTestRunner::class)
+@Config(shadows = [NoCamera::class], instrumentedPackages = ["il.ac.huji.buzzer.camera"])
 class MainActivityTest {
 
     @get:Rule
     val composeRule = createAndroidComposeRule<MainActivity>()
+
+    private val app = ApplicationProvider.getApplicationContext<Application>()
+
+    @Before
+    fun aCameraThatStartsAtOnce() = NoCamera.reset()
+
+    private fun tab(name: String) =
+        composeRule.onNode(hasText(name) and SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab))
+
+    private fun back() =
+        composeRule.activityRule.scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
+
+    /** The sample is read on another thread, so its screens need a moment. */
+    private fun waitFor(text: String) = composeRule.waitUntil(10_000) {
+        composeRule.onAllNodes(hasText(text)).fetchSemanticsNodes().isNotEmpty()
+    }
 
     @Test
     fun homeScreenShowsAppName() {
@@ -23,39 +64,150 @@ class MainActivityTest {
 
     @Test
     fun sleeveScreenAsksForBluetoothPermission() {
-        composeRule.onNodeWithText("Sleeve").performClick()
-        composeRule.onNodeWithText("Allow Bluetooth").assertExists()
+        tab("Sleeve").performClick()
+        composeRule.onNodeWithText("Needs permission").assertExists()
+        composeRule.onNode(hasText("Allow Bluetooth") and SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Button)).assertExists()
     }
 
     @Test
     fun videoTestScreenAsksForCameraPermission() {
+        tab("Tools").performClick()
         composeRule.onNodeWithText("Video test").performClick()
         composeRule.onNodeWithText("Allow camera").assertExists()
     }
 
     @Test
     fun recordScreenAsksForCameraPermission() {
-        composeRule.onNodeWithText("Record a session").performClick()
+        composeRule.onNodeWithText("Record a session").performScrollTo().performClick()
         composeRule.onNodeWithText("Allow camera").assertExists()
+        tab("Record").assertIsSelected()
     }
 
     @Test
     fun sessionsScreenOpensWithNoRecordings() {
-        composeRule.onNodeWithText("Sessions on this phone").performClick()
-        composeRule.onNodeWithText("No recordings yet.").assertExists()
+        tab("Sessions").performClick()
+        composeRule.onNodeWithText("No recordings yet").assertExists()
     }
 
     @Test
     fun fakeSleeveScreenAsksForBluetoothPermission() {
-        composeRule.onNodeWithText("Fake sleeve (test)").performClick()
+        tab("Tools").performClick()
+        composeRule.onNodeWithText("Fake sleeve").performScrollTo().performClick()
         composeRule.onNodeWithText("Allow Bluetooth").assertExists()
     }
 
     @Test
     fun opensCameraInfoAndGoesBack() {
-        composeRule.onNodeWithText("Camera info").performClick()
+        tab("Tools").performClick()
+        composeRule.onNodeWithText("Camera info").performScrollTo().performClick()
         composeRule.onNodeWithText("Copy as a table for issue #17").assertExists()
-        composeRule.activityRule.scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
+        back()
+        composeRule.onNodeWithText("Video test").assertExists()
+        back()
         composeRule.onNodeWithText("Buzzer").assertExists()
+    }
+
+    @Test
+    fun recordingNeedsAPlayerCode() {
+        shadowOf(app).grantPermissions(Manifest.permission.CAMERA)
+        tab("Record").performClick()
+        composeRule.onNodeWithText("Start recording").assertIsNotEnabled()
+        composeRule.onNodeWithText("Add a player code to start.").assertExists()
+        val code = composeRule.onNode(hasSetTextAction() and hasText("Player code", substring = true))
+        code.performTextInput("Eitan")
+        composeRule.onNodeWithText("Start recording").assertIsNotEnabled()
+        composeRule.onNodeWithText("Use P and a number, like P01").assertExists()
+    }
+
+    @Test
+    fun theFormIsKeptWhileConnectingTheSleeve() {
+        shadowOf(app).grantPermissions(Manifest.permission.CAMERA)
+        tab("Record").performClick()
+        composeRule.onNode(hasSetTextAction() and hasText("Player code", substring = true)).performTextInput("7")
+        composeRule.onNodeWithText("Start recording").assertIsEnabled()
+        tab("Sleeve").performClick()
+        tab("Record").performClick()
+        composeRule.onNodeWithText("Start recording").assertIsEnabled()
+    }
+
+    @Test
+    fun theSampleIsAlwaysMarkedAsMadeUp() {
+        composeRule.onNodeWithText("See a sample analysis").performScrollTo().performClick()
+        waitFor("2 of 3")
+        composeRule.onNodeWithText("Made-up data. It shows what the analysis looks like, not a real result.").assertExists()
+        composeRule.onNodeWithContentDescription("Open shot 2").performScrollTo().performClick()
+        waitFor("The ball")
+        composeRule.onNodeWithText("Made-up data, not a real shot.").assertExists()
+        composeRule.onNodeWithText("Only 2 other made shots in this session. Record at least 5 before you change anything.").assertExists()
+        composeRule.onNodeWithText("7 cm higher").assertExists()
+    }
+
+    @Test
+    fun aRecordingCanBeOpenedAndDeleted() {
+        val name = "20261201_P01_S01"
+        val dir = File(SessionController.sessionsDir(app), name).also { it.mkdirs() }
+        File(dir, "${name}_hand.csv").writeText("t_ms,ax,ay,az,gx,gy,gz\n0,0,0,9.8,0,0,1\n10,0,0,9.8,0,0,500\n20,0,0,9.8,0,0,2\n")
+        tab("Sessions").performClick()
+        composeRule.onNodeWithText("No video").assertExists()
+        composeRule.onNodeWithText("P01, session 1").performClick()
+        waitFor("Your hand")
+        composeRule.onNodeWithText("Delete").performScrollTo().performClick()
+        composeRule.onNodeWithText("Delete P01, session 1?").assertExists()
+        composeRule.onNodeWithText("Cancel").performClick()
+        assertTrue(dir.exists())
+        composeRule.onNodeWithText("Delete").performClick()
+        composeRule.onAllNodes(hasText("Delete"))[1].performClick()
+        composeRule.waitForIdle()
+        assertFalse(dir.exists())
+        composeRule.onNodeWithText("No recordings yet").assertExists()
+    }
+
+    @Test
+    fun staysOnTheSameScreenAfterARestart() {
+        tab("Tools").performClick()
+        composeRule.onNodeWithText("Camera info").performScrollTo().performClick()
+        composeRule.activityRule.scenario.recreate()
+        composeRule.onNodeWithText("Copy as a table for issue #17").assertExists()
+    }
+
+    @Test
+    fun theLightColoursCanBeChosenAndAreRemembered() {
+        tab("Tools").performClick()
+        composeRule.onNodeWithText("Auto").assertIsSelected()
+        composeRule.onNodeWithText("Light").performClick()
+        composeRule.onNodeWithText("Light").assertIsSelected()
+        assertEquals(ThemeChoice.LIGHT, AppSettings(app).theme.value)
+        composeRule.activityRule.scenario.recreate()
+        composeRule.onNodeWithText("Light").assertIsSelected()
+    }
+
+    @Test
+    fun theBarShowsWhereYouAre() {
+        tab("Home").assertIsSelected()
+        tab("Sessions").performClick()
+        tab("Sessions").assertIsSelected()
+        composeRule.onNodeWithText("Sample session").performScrollTo().performClick()
+        waitFor("2 of 3")
+        // A screen that was opened from Sessions still belongs to Sessions.
+        tab("Sessions").assertIsSelected()
+        back()
+        back()
+        tab("Home").assertIsSelected()
+    }
+
+    @Test
+    fun aSessionThatIsGoneSaysSoAndLeadsBack() {
+        val name = "20261201_P01_S01"
+        val dir = File(SessionController.sessionsDir(app), name).also { it.mkdirs() }
+        File(dir, "${name}_meta.json").writeText("{}")
+        tab("Sessions").performClick()
+        composeRule.onNodeWithText("P01, session 1").performClick()
+        composeRule.waitForIdle()
+        dir.deleteRecursively()
+        // Android builds the screen again, for example after the app was in the background for long.
+        composeRule.activityRule.scenario.recreate()
+        composeRule.onNodeWithText("This session is not on the phone").assertExists()
+        composeRule.onNodeWithText("Back").performClick()
+        composeRule.onNodeWithText("No recordings yet").assertExists()
     }
 }

@@ -3,54 +3,56 @@ package il.ac.huji.buzzer.ui
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
+import android.os.Build
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.unit.dp
+import il.ac.huji.buzzer.camera.CameraInfo
 import il.ac.huji.buzzer.camera.CameraInfoReader
+
+/** The frame rate we plan to film at (app/README.md). */
+private const val PLANNED_FPS = 120
 
 /** Issue #17: shows what we need to know about the cameras of this phone. */
 @Composable
-fun CameraInfoScreen(modifier: Modifier = Modifier) {
+fun CameraInfoScreen(onBack: () -> Unit) {
     val context = LocalContext.current
     val report = remember { runCatching { CameraInfoReader.read(context) } }
-    Column(
-        modifier = modifier.fillMaxSize().padding(16.dp).verticalScroll(rememberScrollState()),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ScreenFrame(
+        title = "Camera info",
+        onBack = onBack,
+        bottom = report.getOrNull()?.let { r ->
+            { MainButton("Copy as a table for issue #17", { copy(context, r.toMarkdown()) }) }
+        },
     ) {
-        Text("Camera info", style = MaterialTheme.typography.headlineSmall)
-        report.onFailure { Text("Could not read the cameras: ${it.message}") }
+        report.onFailure { Notice("Could not read the cameras: ${it.message}", Tone.BAD) }
         report.onSuccess { r ->
-            Text("${r.manufacturer} ${r.model}, Android ${r.androidVersion} (API ${r.sdk})")
-            for (c in r.cameras) {
-                Text(
-                    "Camera ${c.id} (${c.facing})\n" +
-                        "Timestamp source: ${c.timestampSource}\n" +
-                        "Max fps: ${c.maxFps ?: "?"}\n" +
-                        "Max slow-motion fps: ${c.maxHighSpeedFps ?: "none"}\n" +
-                        "Hardware level: ${c.hardwareLevel}",
-                    fontFamily = FontFamily.Monospace,
-                )
-            }
-            Button(onClick = { copy(context, r.toMarkdown()) }) {
-                Text("Copy as a table for issue #17")
-            }
+            Body("${r.manufacturer} ${r.model}, Android ${r.androidVersion} (API ${r.sdk})")
+            if (r.cameras.isEmpty()) Notice("This phone reports no cameras.", Tone.WARN)
+            for (c in r.cameras.sortedByDescending { it.facing == "back" }) CameraPanel(c)
         }
+    }
+}
+
+@Composable
+private fun CameraPanel(c: CameraInfo) {
+    val fastest = maxOf(c.maxFps ?: 0, c.maxHighSpeedFps ?: 0)
+    val exact = c.timestampSource == "REALTIME"
+    Panel {
+        PanelTitle("Camera ${c.id}, ${c.facing}")
+        CheckLine(fastest >= PLANNED_FPS, if (fastest >= PLANNED_FPS) "Offers $PLANNED_FPS fps" else "Does not offer $PLANNED_FPS fps")
+        CheckLine(exact, if (exact) "Exact frame times" else "Frame times are estimated")
+        Rule()
+        DetailRow("Normal video, up to", c.maxFps?.let { "$it fps" } ?: "not reported")
+        DetailRow("Slow motion, up to", c.maxHighSpeedFps?.let { "$it fps" } ?: "none")
+        DetailRow("Clock of the frames", c.timestampSource)
+        DetailRow("Hardware level", c.hardwareLevel)
     }
 }
 
 private fun copy(context: Context, text: String) {
     val clipboard = context.getSystemService(ClipboardManager::class.java)
     clipboard.setPrimaryClip(ClipData.newPlainText("Camera info", text))
+    // Android 13 and newer show their own note when something is copied.
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) say(context, "Copied. Paste it into issue #17.")
 }

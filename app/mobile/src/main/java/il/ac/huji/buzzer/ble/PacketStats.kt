@@ -39,6 +39,14 @@ class PacketStats {
     val lostShare: Double
         get() = if (received + lost == 0L) 0.0 else lost.toDouble() / (received + lost)
 
+    /**
+     * The link dropped and came back. The sleeve may count from zero again, so the next packet is
+     * taken as it is and not compared with the last one. What was lost in between is not known.
+     */
+    fun gap() {
+        lastSeq = null
+    }
+
     fun reset() {
         received = 0
         lost = 0
