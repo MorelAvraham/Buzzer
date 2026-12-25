@@ -50,18 +50,22 @@ object SessionFolders {
      * at 30 fps, 3 at 60 fps and 6 at 120 fps. Below 10 minutes of space the app warns.
      */
     fun storageWarning(freeBytes: Long, fps: Int): String? {
-        val bytesPerSecond = when {
-            fps > 60 -> 6 * MB
-            fps > 30 -> 3 * MB
-            else -> 2 * MB
-        }
-        val minutes = freeBytes / bytesPerSecond / 60
+        val minutes = freeBytes / bytesPerSecond(fps) / 60
         return if (minutes < 10) {
             "Only ${formatBytes(freeBytes)} free, about $minutes min of video at $fps fps (estimate). " +
                 "Share and delete old sessions first."
         } else {
             null
         }
+    }
+
+    /** False if there is not even room for one minute of video. Starting then would only give a broken file. */
+    fun enoughToStart(freeBytes: Long, fps: Int): Boolean = freeBytes >= bytesPerSecond(fps) * 60
+
+    private fun bytesPerSecond(fps: Int): Long = when {
+        fps > 60 -> 6 * MB
+        fps > 30 -> 3 * MB
+        else -> 2 * MB
     }
 
     private const val KB = 1024L

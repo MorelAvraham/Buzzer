@@ -1,0 +1,4 @@
+shot,release_frame,release_t_ms,m_per_px,release_height_m,apex_height_m,made,release_angle_deg,sensor_samples,gyro_peak_dps,gyro_peak_t_ms,gyro_peak_minus_release_ms
+1,60,3000,0.00436,2.283,3.93,1,50.8,61,865.7,3017,17
+2,150,6000,0.00436,2.342,3.845,0,52.1,61,718.5,6017,17
+3,240,9000,0.00436,2.26,4.035,1,52.4,61,927.1,9017,17

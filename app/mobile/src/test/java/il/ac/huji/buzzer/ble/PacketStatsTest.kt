@@ -52,4 +52,17 @@ class PacketStatsTest {
         assertEquals(1, s.received)
         assertEquals(0, s.lost)
     }
+
+    @Test
+    fun afterADropTheCounterMayStartAgain() {
+        val s = statsFor(500, 501)
+        s.gap()
+        // Without the gap this would count as a repeated packet, or as thousands of lost ones.
+        s.add(packet(0))
+        s.add(packet(1))
+        s.add(packet(3))
+        assertEquals(5, s.received)
+        assertEquals(1, s.lost)
+        assertEquals(0, s.outOfOrder)
+    }
 }

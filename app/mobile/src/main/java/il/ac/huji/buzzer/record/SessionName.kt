@@ -35,6 +35,14 @@ data class SessionName(val date: LocalDate, val player: String, val session: Int
             return String.format(Locale.ROOT, "P%02d", n)
         }
 
+        /** Reads a folder name back, or null if it is not a session, for example a video test. */
+        fun parse(folder: String): SessionName? {
+            val m = FOLDER.matchEntire(folder) ?: return null
+            val date = runCatching { LocalDate.parse(m.groupValues[1], DATE) }.getOrNull() ?: return null
+            val number = m.groupValues[3].toInt()
+            return if (number in 1..99) SessionName(date, m.groupValues[2], number) else null
+        }
+
         /** The next free session number for this player and date, given the existing folder names. */
         fun next(date: LocalDate, player: String, existingFolders: Collection<String>): SessionName {
             val day = date.format(DATE)

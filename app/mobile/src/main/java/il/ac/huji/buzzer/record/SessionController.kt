@@ -57,12 +57,21 @@ class SessionController(
         val form: SessionForm,
         val startedAt: Instant,
         val sensor: SensorRecording?,
+        /** Drops of the link counted by the connection when the session started. */
+        val dropsAtStart: Int,
     )
 
     val isRunning: Boolean get() = active != null
 
-    fun start(form: SessionForm, onFinished: (SessionSummary) -> Unit) {
-        check(active == null) { "a session is already running" }
+    /** Sensor samples recorded so far in this session. */
+    val sensorSamples: Int get() = active?.sensor?.sampleCount ?: 0
+
+    /** True if the running session records the sleeve and not only the video. */
+    val recordsSensor: Boolean get() = active?.sensor != null
+
+    /** Starts a session. A second call while one is running does nothing and returns false. */
+    fun start(form: SessionForm, onFinished: (SessionSummary) -> Unit): Boolean {
+        if (active != null) return false
         val base = sessionsDir(app)
         val name = SessionName.next(LocalDate.now(), form.player, base.list()?.toList() ?: emptyList())
         val folder = File(base, name.base).also { it.mkdirs() }
@@ -77,12 +86,25 @@ class SessionController(
             }
             sleeve.startStreaming(form.sensorRateHz)
         }
-        val run = Active(name, folder, form, Instant.now().truncatedTo(ChronoUnit.SECONDS), sensor)
+        val run = Active(
+            name, folder, form, Instant.now().truncatedTo(ChronoUnit.SECONDS), sensor, sleeve.state.value.drops,
+        )
         active = run
 
         video.start(File(folder, name.file("video", "mp4")), File(folder, name.file("frametimes", "csv"))) { result ->
-            onFinished(finish(run, result))
+            // The files are written even if something below goes wrong, so a session is never lost without a word.
+            val summary = try {
+                finish(run, result)
+            } catch (e: Exception) {
+                active = null
+                SessionSummary(
+                    run.folder, run.folder.listFiles()?.sortedBy { it.name } ?: emptyList(), result, 0, 0,
+                    listOf("The session files could not be written: ${e.message ?: e.javaClass.simpleName}"),
+                )
+            }
+            onFinished(summary)
         }
+        return true
     }
 
     /** Stops the video. The files are written when the video file is closed. */
@@ -93,10 +115,20 @@ class SessionController(
         result.error?.let { warnings.add(it) }
 
         val sensor = run.sensor
+        val drops = if (sensor != null) sleeve.state.value.drops - run.dropsAtStart else null
         // Stop after the video, so the sensor data covers the whole video.
         if (sensor != null) {
+            val connectedAtEnd = sleeve.state.value.link == Link.CONNECTED
             sleeve.stopStreaming()
             sleeve.listener = null
+            if (!connectedAtEnd) {
+                warnings.add("The sleeve disconnected during the recording and did not come back. The hand data stops early.")
+            } else if (drops != null && drops > 0) {
+                warnings.add(
+                    "The sleeve disconnected ${if (drops == 1) "once" else "$drops times"} during the recording " +
+                        "and came back. Part of the hand data is missing.",
+                )
+            }
         } else {
             warnings.add("The sleeve was not connected. Only the video was recorded.")
         }
@@ -139,6 +171,7 @@ class SessionController(
             sensorSamples = sensor?.sampleCount ?: 0,
             packetsReceived = if (sensor != null) stats.received else 0,
             packetsLost = if (sensor != null) stats.lost else 0,
+            sleeveDisconnects = drops,
             clockPings = sensor?.pingCount ?: 0,
             clockOffsetMs = mapping?.offsetMs,
             clockRate = mapping?.rate,

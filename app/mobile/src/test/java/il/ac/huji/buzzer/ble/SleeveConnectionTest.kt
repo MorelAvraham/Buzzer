@@ -66,4 +66,12 @@ class SleeveConnectionTest {
         c.onNotification(BuzzerGatt.STATUS, reply, 5_020.0)
         assertEquals(1, rec.pings.size)
     }
+
+    @Test
+    fun handPacketsShowOnTheLiveGraph() {
+        val c = SleeveConnection(context)
+        assertEquals(LiveSignal(), c.live.value)
+        c.onNotification(BuzzerGatt.SENSOR_DATA, TestPackets.encode(n = 10), 0.0)
+        assertEquals(LiveTrace.BINS, c.live.value.bins.size)
+    }
 }

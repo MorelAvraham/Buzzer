@@ -37,6 +37,8 @@ data class SessionMeta(
     val clockWorstRoundTripMs: Double?,
     val firmwareVersion: String? = null,
     val sleeveVersion: String? = null,
+    /** How often the link to the sleeve dropped during the session. Null if the sleeve was not recorded. */
+    val sleeveDisconnects: Int? = null,
 ) {
     fun toJson(): String {
         val fields = listOf(
@@ -64,6 +66,7 @@ data class SessionMeta(
             "sensor_samples" to sensorSamples,
             "packets_received" to packetsReceived,
             "packets_lost" to packetsLost,
+            "sleeve_disconnects" to sleeveDisconnects,
             "clock_pings" to clockPings,
             "clock_offset_ms" to clockOffsetMs,
             "clock_rate" to clockRate,

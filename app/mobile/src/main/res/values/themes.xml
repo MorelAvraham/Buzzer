@@ -1,4 +1,6 @@
 <resources>
     <!-- Compose draws the screens. This theme is only for the window before Compose starts. -->
-    <style name="Theme.Buzzer" parent="android:Theme.Material.Light.NoActionBar" />
+    <style name="Theme.Buzzer" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/window</item>
+    </style>
 </resources>

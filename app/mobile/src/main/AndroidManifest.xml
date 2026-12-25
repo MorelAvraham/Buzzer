@@ -41,8 +41,14 @@
         android:supportsRtl="true"
         android:theme="@style/Theme.Buzzer">
 
+        <!--
+            Compose redraws by itself, so the screen is not built again when the phone is turned, the
+            window is resized, dark mode switches on or a Bluetooth keyboard connects. Building it
+            again would end a running recording.
+        -->
         <activity
             android:name=".MainActivity"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|uiMode"
             android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />

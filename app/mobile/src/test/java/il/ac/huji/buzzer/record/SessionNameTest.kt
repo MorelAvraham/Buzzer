@@ -60,4 +60,13 @@ class SessionNameTest {
         assertEquals(8, SessionName.next(day, "P02", existing).session)
         assertEquals(1, SessionName.next(day, "P03", existing).session)
     }
+
+    @Test
+    fun readsAFolderNameBack() {
+        val name = SessionName(day, "P07", 3)
+        assertEquals(name, SessionName.parse(name.base))
+        assertNull(SessionName.parse("videotest_20261201_101010"))
+        assertNull(SessionName.parse("20261399_P01_S01"))
+        assertNull(SessionName.parse("20261201_P01_S00"))
+    }
 }

@@ -5,54 +5,60 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Button
-import androidx.compose.material3.MaterialTheme
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.tooling.preview.Preview
-import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import il.ac.huji.buzzer.ui.AppSettings
+import il.ac.huji.buzzer.ui.BottomBar
 import il.ac.huji.buzzer.ui.CameraInfoScreen
 import il.ac.huji.buzzer.ui.FakeSleeveScreen
 import il.ac.huji.buzzer.ui.FakeSleeveViewModel
+import il.ac.huji.buzzer.ui.HomeScreen
+import il.ac.huji.buzzer.ui.Navigator
 import il.ac.huji.buzzer.ui.RecordScreen
+import il.ac.huji.buzzer.ui.RecordViewModel
+import il.ac.huji.buzzer.ui.SessionScreen
 import il.ac.huji.buzzer.ui.SessionsScreen
+import il.ac.huji.buzzer.ui.ShotScreen
 import il.ac.huji.buzzer.ui.SleeveScreen
 import il.ac.huji.buzzer.ui.SleeveViewModel
+import il.ac.huji.buzzer.ui.Tab
+import il.ac.huji.buzzer.ui.ThemeChoice
+import il.ac.huji.buzzer.ui.ToolsScreen
 import il.ac.huji.buzzer.ui.VideoTestScreen
-
-/** The screens of the app. Kept simple on purpose: one enum, no navigation library. */
-enum class Screen(val title: String) {
-    HOME("Home"),
-    RECORD("Record a session"),
-    SESSIONS("Sessions on this phone"),
-    SLEEVE("Sleeve"),
-    VIDEO_TEST("Video test"),
-    CAMERA_INFO("Camera info"),
-    FAKE_SLEEVE("Fake sleeve (test)"),
-}
+import il.ac.huji.buzzer.ui.rememberNavigator
+import il.ac.huji.buzzer.ui.theme.BuzzerTheme
+import il.ac.huji.buzzer.ui.theme.Court
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        val settings = AppSettings(this)
         setContent {
-            MaterialTheme {
-                BuzzerApp()
+            val theme by settings.theme.collectAsStateWithLifecycle()
+            val dark = when (theme) {
+                ThemeChoice.PHONE -> isSystemInDarkTheme()
+                ThemeChoice.DARK -> true
+                ThemeChoice.LIGHT -> false
+            }
+            BuzzerTheme(dark) {
+                BuzzerApp(settings)
             }
         }
     }
@@ -60,49 +66,67 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 fun BuzzerApp(
+    settings: AppSettings,
     sleeve: SleeveViewModel = viewModel(),
+    record: RecordViewModel = viewModel(),
     fake: FakeSleeveViewModel = viewModel(),
 ) {
-    var screen by rememberSaveable { mutableStateOf(Screen.HOME) }
-    BackHandler(enabled = screen != Screen.HOME) { screen = Screen.HOME }
-    Scaffold(modifier = Modifier.fillMaxSize()) { padding ->
-        val inner = Modifier.padding(padding)
-        when (screen) {
-            Screen.HOME -> HomeScreen(onOpen = { screen = it }, modifier = inner)
-            Screen.RECORD -> RecordScreen(sleeve.connection, modifier = inner)
-            Screen.SESSIONS -> SessionsScreen(modifier = inner)
-            Screen.SLEEVE -> SleeveScreen(sleeve.connection, modifier = inner)
-            Screen.VIDEO_TEST -> VideoTestScreen(modifier = inner)
-            Screen.CAMERA_INFO -> CameraInfoScreen(modifier = inner)
-            Screen.FAKE_SLEEVE -> FakeSleeveScreen(fake, modifier = inner)
-        }
-    }
-}
+    val nav = rememberNavigator()
+    val saved = rememberSaveableStateHolder()
+    // During a recording the bottom bar is hidden, so one wrong tap cannot end the session.
+    val recordState by record.state.collectAsStateWithLifecycle()
+    val recording = recordState.running
+    BackHandler(enabled = nav.canGoBack && !recording) { nav.back() }
 
-@Composable
-fun HomeScreen(onOpen: (Screen) -> Unit, modifier: Modifier = Modifier) {
-    Box(modifier = modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(16.dp),
-        ) {
-            Text(
-                text = stringResource(R.string.app_name),
-                style = MaterialTheme.typography.headlineLarge,
-            )
-            for (s in Screen.entries.filter { it != Screen.HOME }) {
-                Button(onClick = { onOpen(s) }, modifier = Modifier.fillMaxWidth()) {
-                    Text(s.title)
+    Scaffold(
+        modifier = Modifier.fillMaxSize(),
+        containerColor = Court.colors.floor,
+        contentWindowInsets = WindowInsets.safeDrawing,
+        bottomBar = { if (!recording) BottomBar(nav.tab, onSelect = { nav.open(it) }) },
+    ) { padding ->
+        AnimatedContent(
+            targetState = nav.current,
+            transitionSpec = { fadeIn(tween(140)) togetherWith fadeOut(tween(90)) },
+            modifier = Modifier.padding(padding).imePadding(),
+            label = "screen",
+        ) { screen ->
+            // Keeps what was typed when the person goes to connect the sleeve and comes back.
+            saved.SaveableStateProvider(screen) {
+                when {
+                    screen == Tab.SLEEVE.name -> SleeveScreen(sleeve.connection)
+                    screen == Tab.RECORD.name -> RecordScreen(
+                        record,
+                        sleeve.connection,
+                        settings,
+                        onOpenSleeve = { nav.open(Tab.SLEEVE) },
+                        onOpenSession = { nav.open(Navigator.session(it)) },
+                    )
+                    screen == Tab.SESSIONS.name -> SessionsScreen(
+                        onOpen = { nav.open(Navigator.session(it)) },
+                        onRecord = { nav.open(Tab.RECORD) },
+                    )
+                    screen == Tab.TOOLS.name -> ToolsScreen(settings, onOpen = { nav.open(it) })
+                    screen == Navigator.VIDEO_TEST -> VideoTestScreen(onBack = nav::back)
+                    screen == Navigator.CAMERA_INFO -> CameraInfoScreen(onBack = nav::back)
+                    screen == Navigator.FAKE_SLEEVE -> FakeSleeveScreen(fake, onBack = nav::back)
+                    screen.startsWith(Navigator.SESSION) -> SessionScreen(
+                        name = screen.removePrefix(Navigator.SESSION),
+                        onShot = { session, shot -> nav.open(Navigator.shot(session, shot)) },
+                        onBack = nav::back,
+                    )
+                    Navigator.parseShot(screen) != null -> {
+                        val (session, shot) = Navigator.parseShot(screen)!!
+                        ShotScreen(session, shot, onBack = nav::back)
+                    }
+                    // Also for a name this version does not know, for example from an older saved state.
+                    else -> HomeScreen(
+                        sleeve.connection,
+                        onRecord = { nav.open(Tab.RECORD) },
+                        onSleeve = { nav.open(Tab.SLEEVE) },
+                        onSession = { nav.open(Navigator.session(it)) },
+                    )
                 }
             }
         }
-    }
-}
-
-@Preview(showBackground = true)
-@Composable
-fun HomeScreenPreview() {
-    MaterialTheme {
-        HomeScreen(onOpen = {})
     }
 }
