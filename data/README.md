@@ -27,6 +27,8 @@ For example `20261201_P01_S01_video.mp4`.
 | `frametimes` | `.csv`, the phone clock time of every video frame | The app |
 | `hand`, `forearm`, `upper` | `.csv`, one per sensor point. Stage 1 has `hand` only | The app |
 | `meta` | `.json`, details of the session | The app, or by hand |
+| `marks` | `.csv`, the shots that were marked made or missed during the recording | The app |
+| `feedback` | `.csv`, the shots that the app found in the sensor data while recording | The app |
 | `court` | `.json`, the marked points of the hoop and the floor | `vision/mark_court.py` |
 | `pose` | `.csv`, knees, back, elbows and wrists per frame | `vision/pose_to_csv.py` |
 | `frames` | `.csv`, ball and hoop per frame | `vision/ball_to_csv.py` |
@@ -35,7 +37,8 @@ For example `20261201_P01_S01_video.mp4`.
 | `shots` | `.csv`, one row per shot | `analysis/run_session.py` |
 | `consistency` | `.json`, the spread of each measure, and made against missed | `analysis/run_session.py` |
 | `report` | `.html`, the result page | `analysis/run_session.py` |
-| `labels` | `.csv`, hand marks, for example made or missed | By hand |
+| `labels` | `.csv`, made or missed for each shot number. Wins over `marks` and over the video | By hand |
+| `releases`, `heights` | `.csv`, what a person saw and measured, for U1. See the [test protocols](../docs/test-protocols.md) | By hand |
 
 ## CSV columns for one recording
 
@@ -72,8 +75,19 @@ There is one row for every frame in the video file. If the camera timestamp sour
 | `rim_x_px`, `rim_y_px` | Centre of the rim in pixels |
 | `floor_y_px` | Image row of the floor under the hoop |
 
-**Session details** (`meta.json`): phone model, frame rate asked for and measured (`measured_fps`), sensor sample rate, how often the sleeve disconnected during the recording (`sleeve_disconnects`), whether the time of the first video frame is certain (`first_frame_sure`, if false the times can be off by one frame), firmware version, sleeve version, which sensor files were written (`sensor_points`), camera distance and side, shot type, number of shots, notes.
+**Marks file** (`marks.csv`): `t_ms`, the time of the press on the phone clock, and `made`, 1 or 0. A mark belongs to the last shot before it.
 
-## Good first tasks
+**Feedback file** (`feedback.csv`), one row for each shot that the app found while recording:
 
-- Write an example `meta.json` with every field, and a short script that checks a session folder has all the files with the right names.
+| Column | Meaning |
+|---|---|
+| `shot` | Number of the shot, as the sensor counted it. It can differ from the number in `shots.csv` |
+| `peak_t_ms` | Time of the fastest turn of the hand |
+| `decided_t_ms` | Time at which the app had its answer |
+| `hand_dps`, `forearm_dps`, `upper_dps` | Highest turning speed of each sensor point around the shot |
+| `made` | 1 or 0 if a person marked it, else empty |
+| `compared_with` | How many made shots it was compared with |
+| `point`, `direction` | The point that differed, and `faster` or `slower`. Empty if none did |
+| `vibrated` | 1 if a vibration command was sent |
+
+**Session details** (`meta.json`): phone model, frame rate asked for and measured (`measured_fps`), sensor sample rate, how often the sleeve disconnected during the recording (`sleeve_disconnects`), whether the time of the first video frame is certain (`first_frame_sure`, if false the times can be off by one frame), firmware version, sleeve version, which sensor files were written (`sensor_points`), how many shots were marked (`marked_made`, `marked_missed`), whether the vibration was on (`vibration`), camera distance and side, shot type, number of shots, notes.

@@ -99,6 +99,24 @@ class RecordFlowTest {
     }
 
     @Test
+    fun shotsCanBeMarkedDuringTheRecording() {
+        startRecording()
+        composeRule.onNodeWithText("Undo").assertIsNotEnabled()
+        composeRule.onNodeWithText("Made 0").performClick()
+        composeRule.mainClock.advanceTimeBy(300)
+        composeRule.onNodeWithText("Made 1").performClick()
+        composeRule.onNodeWithText("Missed 0").performClick()
+        composeRule.mainClock.advanceTimeBy(300)
+        composeRule.onNodeWithText("Missed 1").assertExists()
+        composeRule.onNodeWithText("Undo").performClick()
+        composeRule.mainClock.advanceTimeBy(300)
+        composeRule.onNodeWithText("Missed 0").assertExists()
+        stopRecording()
+        val file = SessionController.sessionsDir(app).walk().single { it.name.endsWith("_marks.csv") }
+        assertEquals(3, file.readLines().size)
+    }
+
+    @Test
     fun goingBackAsksFirst() {
         startRecording()
         composeRule.activityRule.scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }

@@ -6,6 +6,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.LifecycleOwner
 import il.ac.huji.buzzer.ble.SleeveConnection
 import il.ac.huji.buzzer.camera.VideoRecorder
+import il.ac.huji.buzzer.record.LiveCounts
 import il.ac.huji.buzzer.record.SessionController
 import il.ac.huji.buzzer.record.SessionForm
 import il.ac.huji.buzzer.record.SessionSummary
@@ -44,6 +45,18 @@ class RecordViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Sensor samples recorded so far in the running session. */
     val sensorSamples: Int get() = controller?.sensorSamples ?: 0
+
+    /** The shots that were marked and found so far in the running session. */
+    val counts: LiveCounts get() = controller?.counts ?: LiveCounts()
+
+    /** The person beside the phone says if the last shot went in. */
+    fun mark(made: Boolean) {
+        if (_state.value.phase == RecordPhase.RECORDING) controller?.mark(made)
+    }
+
+    fun undoMark() {
+        if (_state.value.phase == RecordPhase.RECORDING) controller?.undoMark()
+    }
 
     /** Starts the camera for the set up screen. Ignored during a recording, which keeps the camera it has. */
     fun openCamera(owner: LifecycleOwner, view: PreviewView, fps: Int) {

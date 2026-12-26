@@ -43,6 +43,11 @@ data class SessionMeta(
     val sleeveDisconnects: Int? = null,
     /** The sensor files that were written: hand, forearm, upper. */
     val sensorPoints: List<String> = emptyList(),
+    // Shots
+    val markedMade: Int = 0,
+    val markedMissed: Int = 0,
+    /** True if the sleeve was asked to vibrate when a shot differed. */
+    val vibration: Boolean = false,
 ) {
     fun toJson(): String {
         val fields = listOf(
@@ -70,6 +75,9 @@ data class SessionMeta(
             "sensor_rate_hz" to sensorRateHz,
             "sensor_samples" to sensorSamples,
             "sensor_points" to sensorPoints,
+            "marked_made" to markedMade,
+            "marked_missed" to markedMissed,
+            "vibration" to vibration,
             "packets_received" to packetsReceived,
             "packets_lost" to packetsLost,
             "sleeve_disconnects" to sleeveDisconnects,

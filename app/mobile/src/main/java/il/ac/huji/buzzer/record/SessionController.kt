@@ -2,17 +2,21 @@ package il.ac.huji.buzzer.record
 
 import android.content.Context
 import android.os.Build
+import il.ac.huji.buzzer.analysis.LiveFeedback
+import il.ac.huji.buzzer.analysis.LiveShot
 import il.ac.huji.buzzer.ble.Link
 import il.ac.huji.buzzer.ble.SensorPacket
 import il.ac.huji.buzzer.ble.SensorPoint
 import il.ac.huji.buzzer.ble.SleeveConnection
 import il.ac.huji.buzzer.ble.SleeveListener
+import il.ac.huji.buzzer.ble.phoneNowMs
 import il.ac.huji.buzzer.camera.VideoRecorder
 import il.ac.huji.buzzer.camera.VideoResult
 import java.io.File
 import java.time.Instant
 import java.time.LocalDate
 import java.time.temporal.ChronoUnit
+import java.util.Collections
 
 /** What the person fills in before a session. */
 data class SessionForm(
@@ -24,6 +28,17 @@ data class SessionForm(
     val notes: String = "",
     val frameRate: Int = 30,
     val sensorRateHz: Int = 240,
+    /** Vibrate when a shot differs from the player's own made shots (stage 2, an experiment). */
+    val vibrate: Boolean = false,
+)
+
+/** What the screen shows about the shots while the session runs. */
+data class LiveCounts(
+    val made: Int = 0,
+    val missed: Int = 0,
+    /** Made shots that the sleeve found, the ones a new shot is compared with. */
+    val reference: Int = 0,
+    val lastShot: LiveShot? = null,
 )
 
 /** What one session produced. */
@@ -40,7 +55,8 @@ data class SessionSummary(
  * Runs one recording session: video and sleeve together, then writes the files named as in
  * data/README.md into one folder:
  * `<base>_video.mp4`, `<base>_frametimes.csv`, `<base>_hand.csv`, `<base>_meta.json`, and with the full
- * sleeve of stage 2 also `<base>_forearm.csv` and `<base>_upper.csv`.
+ * sleeve of stage 2 also `<base>_forearm.csv` and `<base>_upper.csv`. If shots were marked there is also
+ * `<base>_marks.csv`, and if the sleeve found shots `<base>_feedback.csv`.
  *
  * If the sleeve is not connected, only the video is recorded, and the summary says so.
  */
@@ -60,9 +76,18 @@ class SessionController(
         val sensor: SensorRecording?,
         /** The forearm and the upper arm. They stay empty with the sleeve of stage 1. */
         val others: List<SensorRecording>,
+        val feedback: LiveFeedback?,
         /** Drops of the link counted by the connection when the session started. */
         val dropsAtStart: Int,
-    )
+    ) {
+        val marks = ShotMarks()
+
+        /** For every mark, whether it was given to a shot that the sleeve found. */
+        val given = ArrayList<Boolean>()
+
+        /** Numbers of the shots for which a vibration was sent. */
+        val vibrated: MutableSet<Int> = Collections.synchronizedSet(HashSet())
+    }
 
     val isRunning: Boolean get() = active != null
 
@@ -71,6 +96,23 @@ class SessionController(
 
     /** True if the running session records the sleeve and not only the video. */
     val recordsSensor: Boolean get() = active?.sensor != null
+
+    val counts: LiveCounts
+        get() = active?.let {
+            LiveCounts(it.marks.made, it.marks.missed, it.feedback?.madeShots ?: 0, it.feedback?.shots?.lastOrNull())
+        } ?: LiveCounts()
+
+    /** A person says what happened to the last shot. */
+    fun mark(made: Boolean, phoneMs: Double = phoneNowMs()) {
+        val run = active ?: return
+        run.marks.add(phoneMs, made)
+        run.given.add(run.feedback?.mark(made, phoneMs) == true)
+    }
+
+    fun undoMark() {
+        val run = active ?: return
+        if (run.marks.undo() && run.given.removeLastOrNull() == true) run.feedback?.undoMark()
+    }
 
     /** Starts a session. A second call while one is running does nothing and returns false. */
     fun start(form: SessionForm, onFinished: (SessionSummary) -> Unit): Boolean {
@@ -82,19 +124,28 @@ class SessionController(
         val connected = sleeve.state.value.link == Link.CONNECTED
         val sensor = if (connected) SensorRecording(SensorPoint.HAND) else null
         val others = if (connected) listOf(SensorRecording(SensorPoint.FOREARM), SensorRecording(SensorPoint.UPPER_ARM)) else emptyList()
+        val run = Active(
+            name, folder, form, Instant.now().truncatedTo(ChronoUnit.SECONDS), sensor, others,
+            if (sensor != null) LiveFeedback() else null, sleeve.state.value.drops,
+        )
         if (sensor != null) {
             sleeve.listener = object : SleeveListener {
                 private val all = others + sensor
-                override fun onPacket(packet: SensorPacket, phoneMs: Double) = all.forEach { it.addPacket(packet) }
+                override fun onPacket(packet: SensorPacket, phoneMs: Double) {
+                    // First the answer, because a player waits for it. Then the file.
+                    val shot = run.feedback?.onPacket(packet, phoneMs)
+                    val different = shot?.difference
+                    if (form.vibrate && different != null) {
+                        sleeve.vibrate(different.point, VIBRATION_MS, VIBRATION_STRENGTH)
+                        run.vibrated.add(shot.number)
+                    }
+                    all.forEach { it.addPacket(packet) }
+                }
                 override fun onPing(phoneSendMs: Double, phoneReceiveMs: Double, boardUsRaw: Long) =
                     all.forEach { it.addPing(phoneSendMs, phoneReceiveMs, boardUsRaw) }
             }
             sleeve.startStreaming(form.sensorRateHz)
         }
-        val run = Active(
-            name, folder, form, Instant.now().truncatedTo(ChronoUnit.SECONDS), sensor, others,
-            sleeve.state.value.drops,
-        )
         active = run
 
         video.start(File(folder, name.file("video", "mp4")), File(folder, name.file("frametimes", "csv"))) { result ->
@@ -163,6 +214,14 @@ class SessionController(
             if (file.bufferedWriter().use { other.writeCsv(it) } != null) points.add(kind) else file.delete()
         }
 
+        if (run.marks.made + run.marks.missed > 0) {
+            File(run.folder, run.name.file("marks", "csv")).bufferedWriter().use { run.marks.writeCsv(it) }
+        }
+        val clock = mapping
+        if (clock != null && run.feedback?.shots?.isNotEmpty() == true) {
+            File(run.folder, run.name.file("feedback", "csv")).bufferedWriter().use { run.feedback.writeCsv(it, clock, run.vibrated) }
+        }
+
         val stats = sleeve.state.value
         val meta = SessionMeta(
             session = run.name.base,
@@ -190,6 +249,9 @@ class SessionController(
             packetsReceived = if (sensor != null) stats.received else 0,
             packetsLost = if (sensor != null) stats.lost else 0,
             sleeveDisconnects = drops,
+            markedMade = run.marks.made,
+            markedMissed = run.marks.missed,
+            vibration = run.form.vibrate,
             clockPings = sensor?.pingCount ?: 0,
             clockOffsetMs = mapping?.offsetMs,
             clockRate = mapping?.rate,
@@ -212,6 +274,10 @@ class SessionController(
         runCatching { app.packageManager.getPackageInfo(app.packageName, 0).versionName }.getOrNull() ?: "unknown"
 
     companion object {
+        /** Long enough to feel and short enough not to disturb the next shot. A guess, U6 has to show it. */
+        const val VIBRATION_MS = 200
+        const val VIBRATION_STRENGTH = 200
+
         /** Sessions are kept in the app's own folder on the phone, see app/README.md. */
         fun sessionsDir(context: Context): File =
             (context.getExternalFilesDir("sessions") ?: File(context.filesDir, "sessions")).also { it.mkdirs() }

@@ -31,10 +31,11 @@ class FakeBoardClock(
     fun boardUs(phoneUs: Long): Long = unwrappedUs(phoneUs) and 0xFFFF_FFFFL
 }
 
-/** Made-up hand motion: still, with a wrist snap every [shotEveryS] seconds. */
+/** Made-up hand motion: still, with a wrist snap every [shotEveryS] seconds. Every sixth snap is faster, to try the comparison. */
 class FakeMotion(
     private val shotEveryS: Double = 4.0,
     private val snapPeakDps: Double = 800.0,
+    private val fastSnapPeakDps: Double = 1_200.0,
 ) {
     val accel = AccelRange.G8
     val gyro = GyroRange.DPS2000
@@ -45,8 +46,9 @@ class FakeMotion(
         val phase = t % shotEveryS - shotEveryS / 2 // the snap is in the middle of each period
         val pulse = exp(-0.5 * (phase / 0.04) * (phase / 0.04))
         val wobble = 0.05 * sin(2 * Math.PI * 1.3 * t)
-        val gz = snapPeakDps * pulse + 5 * wobble
-        val gx = 0.2 * snapPeakDps * pulse
+        val peak = if ((t / shotEveryS).toLong() % 6 == 5L) fastSnapPeakDps else snapPeakDps
+        val gz = peak * pulse + 5 * wobble
+        val gx = 0.2 * peak * pulse
         val axG = 1.5 * pulse + wobble
         val azG = 1.0 + 0.5 * pulse
         return RawSample(
