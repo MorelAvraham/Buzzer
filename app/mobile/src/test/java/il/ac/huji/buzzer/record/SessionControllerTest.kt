@@ -7,6 +7,7 @@ import android.os.Looper
 import androidx.test.core.app.ApplicationProvider
 import il.ac.huji.buzzer.NoCamera
 import il.ac.huji.buzzer.ble.BuzzerGatt
+import il.ac.huji.buzzer.ble.SensorPoint
 import il.ac.huji.buzzer.ble.SleeveConnection
 import il.ac.huji.buzzer.ble.TestPackets
 import il.ac.huji.buzzer.camera.VideoRecorder
@@ -69,6 +70,31 @@ class SessionControllerTest {
         assertTrue(meta().contains("\"sleeve_disconnects\": 0"))
         assertNotNull(summary!!.files.singleOrNull { it.name.endsWith("_hand.csv") })
         assertFalse(controller.isRunning)
+    }
+
+    @Test
+    fun theFullSleeveGivesOneFileForEachPoint() {
+        for ((seq, atMs) in listOf(0 to 1_020.0, 1 to 1_060.0)) {
+            for (point in listOf(SensorPoint.FOREARM, SensorPoint.UPPER_ARM)) {
+                val packet = TestPackets.encode(point = point, seq = seq, t0Us = (atMs * 1000).toLong(), n = 5)
+                sleeve.onNotification(BuzzerGatt.SENSOR_DATA, packet, atMs)
+            }
+        }
+        data(1, 1_080.0)
+        controller.stop()
+        fun lines(kind: String) = summary!!.files.single { it.name.endsWith("_$kind.csv") }.readLines().size - 1
+        assertEquals(listOf(20, 10, 10), listOf(lines("hand"), lines("forearm"), lines("upper")))
+        assertTrue(meta().contains("\"sensor_points\": [\"hand\", \"forearm\", \"upper\"]"))
+        // Every point counts its own packets, so the three together are not lost packets.
+        assertTrue(meta().contains("\"packets_lost\": 0"))
+    }
+
+    @Test
+    fun oneSensorGivesOnlyTheHand() {
+        data(1, 1_040.0)
+        controller.stop()
+        assertTrue(summary!!.files.none { it.name.endsWith("_forearm.csv") || it.name.endsWith("_upper.csv") })
+        assertTrue(meta().contains("\"sensor_points\": [\"hand\"]"))
     }
 
     @Test

@@ -15,6 +15,8 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
 
 /**
  * The colours of a court: the painted floor, the chalk lines and the ball.
@@ -106,7 +108,9 @@ fun BuzzerTheme(dark: Boolean = isSystemInDarkTheme(), content: @Composable () -
         val bars = if (dark) SystemBarStyle.dark(clear) else SystemBarStyle.light(clear, clear)
         activity?.enableEdgeToEdge(bars, bars)
     }
-    CompositionLocalProvider(LocalCourt provides c) {
+    // The app is in English only. On a phone in Hebrew or Arabic, Android would mirror every screen and
+    // turn "30.0 fps" around, so the direction is fixed.
+    CompositionLocalProvider(LocalCourt provides c, LocalLayoutDirection provides LayoutDirection.Ltr) {
         MaterialTheme(colorScheme = scheme, typography = BuzzerType, content = content)
     }
 }

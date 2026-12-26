@@ -42,7 +42,8 @@ class SessionMetaTest {
         assertTrue(json.contains("\"frame_rate\": 60"))
         assertTrue(json.contains("\"measured_fps\": null"))
         assertTrue(json.contains("\"clock_offset_ms\": 1234.500000"))
-        assertEquals(29, Regex("^  \"", RegexOption.MULTILINE).findAll(json).count())
+        assertTrue(json.contains("\"first_frame_sure\": true"))
+        assertEquals(31, Regex("^  \"", RegexOption.MULTILINE).findAll(json).count())
     }
 
     @Test
