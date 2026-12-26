@@ -4,8 +4,10 @@ Video analysis in Python. In stage 1 it runs on a laptop after the session. In s
 
 There are two parts:
 
-1. **Body pose.** `pose_to_csv.py` runs MediaPipe Pose on a video and writes the knee and back angles per frame. This script exists.
-2. **Ball and hoop detector.** Finds the hoop, follows the ball and writes the per-frame CSV that `analysis/` reads. This is planned and not built yet. See below.
+1. **Body pose.** `pose_to_csv.py` runs MediaPipe Pose on a video and writes knees, back, elbows and wrists per frame.
+2. **Ball and hoop.** `mark_court.py` marks the hoop and the floor, once per session. `ball_to_csv.py` finds every shot, the release and the result, and writes the per-frame CSV that `analysis/` reads.
+
+Usually you do not run them one by one. `analysis/run_session.py` does it all.
 
 ## Setup
 
@@ -34,7 +36,7 @@ We ran the script with mediapipe 1.2.3, opencv-python 5.0.0.93 and Python 3.13. 
 python pose_to_csv.py my_video.mp4 --out out/my_video_pose.csv
 ```
 
-Use `--t0-ms` to add the phone clock time of the first frame, so the times match the sensor CSV. The output goes to `out/`, which Git ignores. Do not commit videos. See [data/README.md](../data/README.md).
+Use `--frametimes` with the frame times file of the app, so the times match the sensor CSV. The output goes to `out/`, which Git ignores. Do not commit videos. See [data/README.md](../data/README.md).
 
 Output columns:
 
@@ -46,39 +48,50 @@ Output columns:
 | `left_knee_deg`, `right_knee_deg` | Angle at the knee between hip and ankle, 180 is a straight leg |
 | `back_deg` | Angle of the hip-to-shoulder line from vertical, 0 is upright |
 | `min_visibility` | Lowest MediaPipe visibility score of the points used |
+| `left_elbow_deg`, `right_elbow_deg` | Angle at the elbow between shoulder and wrist. A check for the sleeve |
+| `left_wrist_x_px` to `right_wrist_y_px` | Place of the wrists, used for the release |
+| `torso_px` | Length from the hips to the shoulders, a scale for the body |
 
 The angles are 2D angles in the image, computed in pixels. With the camera to the side of the shooter they are close to the side view of the body, but they are not 3D angles.
 
 What we checked so far: the script runs on a short video made from one still photo of a person in a lunge, and on a video with no person. The angles on the photo look right by eye. We have not compared them with a measured angle and we have not run the script on basketball video yet.
 
-## Planned: ball and hoop detector
+## Find the ball
 
-Not built yet. This is the plan, open to change.
+```bash
+python mark_court.py my_video.mp4 --out out/court.json
+python pose_to_csv.py my_video.mp4 --out out/pose.csv
+python ball_to_csv.py my_video.mp4 --court out/court.json --pose out/pose.csv --out out/frames.csv --draw out/check.mp4
+```
 
-**Goal.** For every frame, write one row of the per-frame CSV that `analysis/shots_from_session.py` reads:
+There is no trained model for the ball. The camera stands still, so the script looks for moving spots with the size and colour of a ball, and keeps those that follow a parabola with the right gravity. Hands and shoes do not do that. The method is explained at the top of `ball_finder.py`.
 
-| Column | Meaning |
+- **Release.** The first frame in which the ball is more than about 35 cm from both wrists. Without `--pose` it is taken from the speed of the ball, which is much less exact.
+- **Made or missed.** The ball falls out of the bottom of the net after it came down to the rim. A ball that falls in front of the rim or behind it can look the same from the side. Check the marks by hand.
+- **Hoop.** The script looks for the rim again three times a second. It says so if the tripod was moved.
+
+What we checked:
+
+| On what | Result |
 |---|---|
-| `frame`, `t_ms` | Frame number and phone clock time |
-| `ball_x_px`, `ball_y_px` | Centre of the ball, empty if not found |
-| `ball_in_hand` | 1 if the ball is in the shooter's hand |
-| `ball_in_rim` | 1 if the ball passes down through the rim in this frame |
-| `rim_x_px`, `rim_y_px` | Centre of the rim |
-| `floor_y_px` | Image row of the floor under the hoop |
+| One public clip of 113 s, 960 x 540, 30 fps, one player, camera behind and to the side (from the GitHub project AI-Basketball-Shot-Detection-Tracker, not kept here) | 29 of 29 shots found, none twice. In 20 of the 21 shots where we marked the release by eye, the script was within one frame. The largest error was 2 frames |
+| The same clip, made or missed | All 29 look made to us and to the script. There is no miss in the clip, so it says nothing about misses |
+| A drawn video with five shots, made, short and long, at 30 and 60 fps | All found, all results right |
 
-**Steps.**
+The limits in the script were chosen while looking at this same clip, so a new video can be worse. Heights in metres were not checked on real video.
 
-1. **Hoop and floor.** The tripod does not move during a session, so the rim and the floor can be found once per session. The first version can be a click on the first frame. A detector can replace the click later.
-2. **Ball.** A small object detector, for example a YOLO model, fine-tuned on our own side-view frames of free throws. The model choice is not decided yet.
-3. **Tracking.** Join the ball detections from frame to frame, and fill short gaps.
-4. **Ball in hand.** The ball is in the hand when it is close to the wrist point from the pose model. The distance limit is to be found from data.
-5. **Ball in rim.** The ball centre moves down through the rim line between the two edges of the rim.
-6. **Scale.** The rim is 3.05 m above the floor. The rim to floor distance in pixels gives metres per pixel.
+If this is not good enough on our own video, the next step is a small trained detector that gives the candidates. The rest of the script stays the same.
 
-U1 in [docs/experiments.md](../docs/experiments.md) checks whether this gives good enough release time, release height and made or missed.
+## Tests
+
+```bash
+pip install pytest pandas
+python -m pytest
+```
+
+The video in the tests is drawn by `tests/drawn_video.py`.
 
 ## Good first tasks
 
-- Add a `--draw` option to `pose_to_csv.py` that writes a copy of the video with the body points and the angles drawn on it, so we can check the angles by eye.
-- Write a small tool that shows the first frame of a video, lets you click the rim centre and the floor, and saves `rim_x_px`, `rim_y_px` and `floor_y_px` to a JSON file.
-- Film 20 seconds of a teammate shooting from the side (with their consent) and run `pose_to_csv.py` on it. Plot the knee angle over time and write in an issue what you see.
+- Film 20 shots of a teammate (with consent), run the three commands and write in the issue of U1 which shots are wrong.
+- Try it with an orange ball in front of a wooden wall, where the colours are close.
