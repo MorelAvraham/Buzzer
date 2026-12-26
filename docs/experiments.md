@@ -13,6 +13,8 @@ Each question has a quick test that should answer it fast, and a backup plan if 
 
 ## How to run an experiment
 
+The steps of each test and what counts as a pass are in [test-protocols.md](test-protocols.md). For filming see [filming-guide.md](filming-guide.md). The programs that U1, U2 and U3 need are written.
+
 1. Open the issue for the question and assign yourself.
 2. Write the plan in the issue before you start: how many shots, who shoots, which files you will record.
 3. Record the data as described in [data/README.md](../data/README.md).

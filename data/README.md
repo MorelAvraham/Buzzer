@@ -4,7 +4,7 @@ This folder holds only this README. Recordings are never committed to Git. Git i
 
 ## Data policy
 
-- **Written consent.** Every volunteer signs a consent form before we record them. The form says what we record (video of the body and sensor data), what we use it for, where we keep it, and that they can ask us to delete it at any time.
+- **Written consent.** Every volunteer signs a [consent form](../docs/consent-form.md) before we record them. The form says what we record (video of the body and sensor data), what we use it for, where we keep it, and that they can ask us to delete it at any time.
 - **Ask first.** Before the first recording with volunteers outside the team, ask the course staff if the tests need approval.
 - **No names in file names.** Each player gets a code, `P01`, `P02` and so on. The list that links codes to names is kept by the team separately, not in Git and not in the shared data folder.
 - **No videos or raw recordings in Git.** The repository is public. Only the small synthetic sample in `analysis/sample/` is in Git.
@@ -27,9 +27,14 @@ For example `20261201_P01_S01_video.mp4`.
 | `frametimes` | `.csv`, the phone clock time of every video frame | The app |
 | `hand`, `forearm`, `upper` | `.csv`, one per sensor point. Stage 1 has `hand` only | The app |
 | `meta` | `.json`, details of the session | The app, or by hand |
-| `frames` | `.csv`, ball and hoop per frame | `vision/`, planned |
-| `pose` | `.csv`, knee and back angles per frame | `vision/pose_to_csv.py` |
-| `shots` | `.csv`, one row per shot | `analysis/shots_from_session.py` |
+| `court` | `.json`, the marked points of the hoop and the floor | `vision/mark_court.py` |
+| `pose` | `.csv`, knees, back, elbows and wrists per frame | `vision/pose_to_csv.py` |
+| `frames` | `.csv`, ball and hoop per frame | `vision/ball_to_csv.py` |
+| `check` | `.mp4`, the video with the shots drawn on it | `vision/ball_to_csv.py` |
+| `elbow`, `wrist` | `.csv`, the angle over time. Stage 2 | `analysis/run_session.py` |
+| `shots` | `.csv`, one row per shot | `analysis/run_session.py` |
+| `consistency` | `.json`, the spread of each measure, and made against missed | `analysis/run_session.py` |
+| `report` | `.html`, the result page | `analysis/run_session.py` |
 | `labels` | `.csv`, hand marks, for example made or missed | By hand |
 
 ## CSV columns for one recording
@@ -67,9 +72,8 @@ There is one row for every frame in the video file. If the camera timestamp sour
 | `rim_x_px`, `rim_y_px` | Centre of the rim in pixels |
 | `floor_y_px` | Image row of the floor under the hoop |
 
-**Session details** (`meta.json`): phone model, frame rate asked for and measured (`measured_fps`), sensor sample rate, how often the sleeve disconnected during the recording (`sleeve_disconnects`), firmware version, sleeve version, camera distance and side, shot type, number of shots, notes.
+**Session details** (`meta.json`): phone model, frame rate asked for and measured (`measured_fps`), sensor sample rate, how often the sleeve disconnected during the recording (`sleeve_disconnects`), whether the time of the first video frame is certain (`first_frame_sure`, if false the times can be off by one frame), firmware version, sleeve version, which sensor files were written (`sensor_points`), camera distance and side, shot type, number of shots, notes.
 
 ## Good first tasks
 
-- Write the consent form for volunteers in Hebrew and English, and put the empty form in `docs/`.
 - Write an example `meta.json` with every field, and a short script that checks a session folder has all the files with the right names.

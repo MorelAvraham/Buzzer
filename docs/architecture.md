@@ -48,7 +48,7 @@ flowchart LR
 2. The app records the video and the hand sensor on the phone clock.
 3. The app exports the video and a sensor CSV.
 4. On a laptop, `vision/` turns the video into a per-frame CSV.
-5. On a laptop, `analysis/` matches the two CSVs by time stamp and writes one row per shot.
+5. On a laptop, `analysis/` matches the two CSVs by time stamp, writes one row per shot and one result page. `analysis/run_session.py` does steps 4 and 5 together.
 
 ## Data flow in stage 2
 
@@ -58,4 +58,4 @@ The same steps run on the phone while the player practises. Right after the rele
 
 - [measures.md](measures.md): which part measures what
 - [experiments.md](experiments.md): the open questions U1 to U6
-- [firmware/README.md](../firmware/README.md): the draft BLE packet format
+- [firmware/README.md](../firmware/README.md): the firmware and the BLE packet format
