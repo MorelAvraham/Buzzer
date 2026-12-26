@@ -1,0 +1,1 @@
+The register driver for the LSM6DSV16X from ST, not changed. Source: https://github.com/STMicroelectronics/lsm6dsv16x-pid at commit `5e4b2f214590c4d108554517f895b30eb0ca93bb` (16 November 2026). License: BSD 3-Clause, see `LICENSE`.

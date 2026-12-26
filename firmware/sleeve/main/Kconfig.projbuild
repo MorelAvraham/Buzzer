@@ -1,0 +1,13 @@
+menu "Buzzer sleeve"
+
+    choice BUZZER_SLEEVE
+        prompt "What is on the sleeve"
+        default BUZZER_HAND_ONLY
+
+        config BUZZER_HAND_ONLY
+            bool "Stage 1: one sensor on the hand"
+        config BUZZER_FULL_SLEEVE
+            bool "Stage 2: three sensors and three motors"
+    endchoice
+
+endmenu
