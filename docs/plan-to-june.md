@@ -1,6 +1,6 @@
 # Plan until the final exhibition
 
-A proposal for the team, 26 December 2026. The dates of January depend on two answers from the course staff: the date of the Milestone 2 presentation and the exact demo day. Dates after January follow the schedule of the Milestone 1 report.
+A proposal for the team, 26 December 2026. The dates of January are the same as in the Milestone 2 presentation. They depend on the exact demo day, which we do not know yet. Dates after January follow the schedule of the Milestone 1 report.
 
 ## What is ready and what is not
 
@@ -19,12 +19,13 @@ A proposal for the team, 26 December 2026. The dates of January depend on two an
 
 | Until | What | Done when |
 |---|---|---|
-| 3 Jan | Print the hand holder. Solder one sensor. Buy tripod, sleeve and straps | The log shows the sensor |
-| 5 Jan | Sensor to app over Bluetooth, tap test | The tap is within one frame |
-| 7 Jan | U1: film 100 free throws | The result page of our own video |
-| 10 Jan | Correct what U1 shows. First shots with the sensor | 20 shots with both |
-| 17 Jan | U2: 300 shots with the sensor | The table of U2 is filled in |
-| 19 to 20 Jan | Put the demo together and practise it twice | It works twice in a row without a repair |
+| 3 Jan | Run the app on two phones, one of them as a fake sleeve | A recording has video and sensor data |
+| 5 Jan | Check the parts. Buy the tripod, the sleeve and the tape. Print the hand holder | Nothing is missing for one sensor, except the battery |
+| 7 Jan | Solder one sensor, run the firmware, send the data over Bluetooth | The app shows the sensor |
+| 10 Jan | Tap test. Film 100 free throws from the side and label them by hand (U1) | The tap is within one frame. The labels of U1 are ready |
+| 17 Jan | Run the ball finder on our own videos and correct it | The result page of our own video |
+| 19 to 20 Jan | Record 300 shots with the sensor and the camera (U2) | The table of U2 is filled in |
+| Demo day | Put the demo together and practise it twice | It works twice in a row without a repair |
 
 If time runs out, the demo is the video analysis with the result page and one live sensor on the screen. It does not depend on the battery or the printed pod, because the board can run from a USB power bank.
 
