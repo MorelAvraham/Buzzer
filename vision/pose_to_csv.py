@@ -6,6 +6,9 @@ Output columns:
   pose_found      1 if a body was found in the frame, else 0
   left_knee_deg   angle at the left knee between hip and ankle, 180 = straight leg
   right_knee_deg  same for the right knee
+  left_elbow_deg, right_elbow_deg  angle at the elbow between shoulder and wrist, 180 = straight arm
+  left_wrist_x_px ... right_wrist_y_px  place of the wrists
+  torso_px        length from the hips to the shoulders, a scale for the body
   back_deg        angle of the hip-to-shoulder line from vertical, 0 = upright
   min_visibility  lowest MediaPipe visibility score of the points used
 
@@ -35,9 +38,13 @@ L_SHOULDER, R_SHOULDER = 11, 12
 L_HIP, R_HIP = 23, 24
 L_KNEE, R_KNEE = 25, 26
 L_ANKLE, R_ANKLE = 27, 28
+L_ELBOW, R_ELBOW = 13, 14
+L_WRIST, R_WRIST = 15, 16
 USED = [L_SHOULDER, R_SHOULDER, L_HIP, R_HIP, L_KNEE, R_KNEE, L_ANKLE, R_ANKLE]
 
-COLUMNS = ["frame", "t_ms", "pose_found", "left_knee_deg", "right_knee_deg", "back_deg", "min_visibility"]
+COLUMNS = ["frame", "t_ms", "pose_found", "left_knee_deg", "right_knee_deg", "back_deg", "min_visibility",
+           "left_elbow_deg", "right_elbow_deg", "left_wrist_x_px", "left_wrist_y_px", "right_wrist_x_px",
+           "right_wrist_y_px", "torso_px"]
 
 
 def angle_at(a, b, c):
@@ -64,19 +71,32 @@ def midpoint(p, q):
 
 
 def angles_from_landmarks(landmarks, width, height):
-    px = {i: (landmarks[i].x * width, landmarks[i].y * height) for i in USED}
+    px = {i: (landmarks[i].x * width, landmarks[i].y * height) for i in USED + [L_ELBOW, R_ELBOW, L_WRIST, R_WRIST]}
+    hip, shoulder = midpoint(px[L_HIP], px[R_HIP]), midpoint(px[L_SHOULDER], px[R_SHOULDER])
     vis = min(landmarks[i].visibility for i in USED)
     return {
         "left_knee_deg": round(angle_at(px[L_HIP], px[L_KNEE], px[L_ANKLE]), 1),
         "right_knee_deg": round(angle_at(px[R_HIP], px[R_KNEE], px[R_ANKLE]), 1),
-        "back_deg": round(
-            back_from_vertical(midpoint(px[L_HIP], px[R_HIP]), midpoint(px[L_SHOULDER], px[R_SHOULDER])), 1
-        ),
+        "back_deg": round(back_from_vertical(hip, shoulder), 1),
         "min_visibility": round(vis, 3),
+        "left_elbow_deg": round(angle_at(px[L_SHOULDER], px[L_ELBOW], px[L_WRIST]), 1),
+        "right_elbow_deg": round(angle_at(px[R_SHOULDER], px[R_ELBOW], px[R_WRIST]), 1),
+        "left_wrist_x_px": round(px[L_WRIST][0], 1),
+        "left_wrist_y_px": round(px[L_WRIST][1], 1),
+        "right_wrist_x_px": round(px[R_WRIST][0], 1),
+        "right_wrist_y_px": round(px[R_WRIST][1], 1),
+        "torso_px": round(math.dist(hip, shoulder), 1),
     }
 
 
-def run(video_path, model_path, out_path, t0_ms):
+def frame_times(path):
+    """Phone time of each frame, from the frame times file that the app wrote."""
+    with open(path, newline="") as f:
+        return {int(r["frame"]): float(r["t_ms"]) for r in csv.DictReader(f)}
+
+
+def run(video_path, model_path, out_path, t0_ms, frametimes=None):
+    times = frame_times(frametimes) if frametimes else None
     if not Path(model_path).exists():
         raise SystemExit(f"model not found: {model_path}. See vision/README.md for the download command.")
     cap = cv2.VideoCapture(str(video_path))
@@ -100,11 +120,13 @@ def run(video_path, model_path, out_path, t0_ms):
             ok, frame_bgr = cap.read()
             if not ok:
                 break
+            if times is not None and n_frames not in times:
+                raise SystemExit(f"{frametimes} has no time for frame {n_frames}. Use the file of this video")
             video_ms = round(n_frames * 1000 / fps)
             rgb = cv2.cvtColor(frame_bgr, cv2.COLOR_BGR2RGB)
             image = mp.Image(image_format=mp.ImageFormat.SRGB, data=rgb)
             result = landmarker.detect_for_video(image, video_ms)
-            row = {"frame": n_frames, "t_ms": video_ms + t0_ms, "pose_found": 0}
+            row = {"frame": n_frames, "t_ms": times[n_frames] if times else video_ms + t0_ms, "pose_found": 0}
             if result.pose_landmarks:
                 h, w = frame_bgr.shape[:2]
                 row["pose_found"] = 1
@@ -121,9 +143,10 @@ def main():
     p.add_argument("video", help="video file")
     p.add_argument("--out", required=True, help="output CSV")
     p.add_argument("--model", default=str(DEFAULT_MODEL), help="MediaPipe pose landmarker .task file")
+    p.add_argument("--frametimes", help="frame times CSV that the app wrote next to the video")
     p.add_argument("--t0-ms", type=int, default=0, help="phone clock time of the first frame, added to t_ms")
     args = p.parse_args()
-    run(args.video, args.model, args.out, args.t0_ms)
+    run(args.video, args.model, args.out, args.t0_ms, args.frametimes)
 
 
 if __name__ == "__main__":
