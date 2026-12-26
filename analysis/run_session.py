@@ -10,7 +10,8 @@ Then:
 
 It writes _pose.csv, _frames.csv, _check.mp4, _shots.csv, _consistency.json and _report.html next to the recording.
 Steps that are done are not done again. --again does them all.
-Made or missed can be marked by hand in <base>_labels.csv with the columns shot and made. Those marks win.
+Shots that were marked in the app (<base>_marks.csv) win over the video. A <base>_labels.csv written by hand, with the
+columns shot and made, wins over both.
 """
 
 import argparse
@@ -24,6 +25,7 @@ import pandas as pd
 from consistency import summary
 from court import load_court
 from joint_angle import at_release, joint_angle
+from marks import use_marks
 from report import page
 from shots_from_session import FRAME_COLUMNS, SENSOR_COLUMNS, load_csv, parser, shots_from_session, use_labels
 
@@ -108,6 +110,10 @@ def run(folder, again=False, model=VISION / "pose_landmarker_lite.task", note=""
         if at("labels", "csv").exists():
             shots = use_labels(shots, pd.read_csv(at("labels", "csv")))
             lines["Made or missed"] = "marked by hand"
+        elif at("marks", "csv").exists():
+            marks = pd.read_csv(at("marks", "csv"))
+            shots, given = use_marks(shots, marks)
+            lines["Made or missed"] = f"marked in the app, {given} of {len(marks)} marks belong to a shot in the video"
         else:
             lines["Made or missed"] = "from the video, not checked by hand"
         shots = joints(at, shots, lines)

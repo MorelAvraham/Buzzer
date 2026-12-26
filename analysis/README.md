@@ -19,7 +19,13 @@ On Windows, activate with `.venv\Scripts\activate`. For the body points also dow
 
 ## From a session to the result page
 
-Copy the session folder from the phone. Mark the court once per session:
+Copy the session folder from the phone. Check that it is complete, best while you are still on the court:
+
+```bash
+python check_session.py SESSION
+```
+
+Mark the court once per session:
 
 ```bash
 python ../vision/mark_court.py SESSION/<base>_video.mp4 --out SESSION/<base>_court.json
@@ -33,7 +39,7 @@ python run_session.py SESSION
 
 This finds the body and the ball in the video, joins it with the sensors, and writes everything next to the recording. Open `<base>_report.html`. Always look at `<base>_check.mp4` too, it shows what the program saw.
 
-If a shot is marked wrong, write `<base>_labels.csv` with the columns `shot` and `made` and run it again. The hand marks win. The video steps are not repeated, unless you add `--again`.
+Shots that were marked in the app count more than the video. If a shot is still wrong, write `<base>_labels.csv` with the columns `shot` and `made` and run it again. The hand marks win. The video steps are not repeated, unless you add `--again`.
 
 ## Files
 
@@ -45,6 +51,9 @@ If a shot is marked wrong, write `<base>_labels.csv` with the columns `shot` and
 | `ball_path.py` | Release angle, speed, highest point and place at the rim, from the path of the ball |
 | `joint_angle.py` | Elbow and wrist angle from two sensors. Stage 2 |
 | `release_from_sensor.py` | Finds shots and release times from the hand sensor alone and checks them against the video. For U2 |
+| `check_session.py` | Is a recording complete, and do its files fit together |
+| `marks.py` | Joins the marks from the app with the shots from the video |
+| `answers.py` | The tables that answer U1, U3 to U6 and the tap test |
 | `consistency.py` | How repeatable the player is, and what differs between made and missed |
 | `report.py` | The result page |
 | `make_sample.py`, `sample/` | A small made up session, so that the scripts have something to run on |
@@ -62,7 +71,7 @@ python shots_from_session.py --sensor sample/synthetic_hand.csv --frames sample/
 |---|---|
 | `shot` | Shot number in the session |
 | `release_frame`, `release_t_ms` | First frame in which the ball is out of the hand, and its time on the phone clock |
-| `made` | 1 if the ball went in. With hand marks, `made_video` keeps what the video said |
+| `made` | 1 if the ball went in. With marks, `made_video` keeps what the video said |
 | `scale` | `rim` or `plane`, how pixels were turned into metres |
 | `release_height_m`, `release_speed_ms`, `release_angle_deg` | The ball at the release |
 | `release_distance_m` | Distance along the floor to the point under the rim |
@@ -85,5 +94,5 @@ python shots_from_session.py --sensor sample/synthetic_hand.csv --frames sample/
 
 ## Good first tasks
 
-- Run `run_session.py` on our first own recording and write in the issue of U1 what is wrong.
+- Run `run_session.py` on our first own recording, then `answers.py u1`, and paste the table in the issue of U1.
 - Train a small model for the release time and compare it with `release_from_sensor.py` on the same split.
