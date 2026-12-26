@@ -7,9 +7,12 @@ import android.os.Looper
 import androidx.test.core.app.ApplicationProvider
 import il.ac.huji.buzzer.NoCamera
 import il.ac.huji.buzzer.ble.BuzzerGatt
+import il.ac.huji.buzzer.ble.SensorPoint
 import il.ac.huji.buzzer.ble.SleeveConnection
 import il.ac.huji.buzzer.ble.TestPackets
 import il.ac.huji.buzzer.camera.VideoRecorder
+import il.ac.huji.buzzer.fake.FakeCommand
+import il.ac.huji.buzzer.fake.FakeStream
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -69,6 +72,81 @@ class SessionControllerTest {
         assertTrue(meta().contains("\"sleeve_disconnects\": 0"))
         assertNotNull(summary!!.files.singleOrNull { it.name.endsWith("_hand.csv") })
         assertFalse(controller.isRunning)
+    }
+
+    @Test
+    fun theFullSleeveGivesOneFileForEachPoint() {
+        for ((seq, atMs) in listOf(0 to 1_020.0, 1 to 1_060.0)) {
+            for (point in listOf(SensorPoint.FOREARM, SensorPoint.UPPER_ARM)) {
+                val packet = TestPackets.encode(point = point, seq = seq, t0Us = (atMs * 1000).toLong(), n = 5)
+                sleeve.onNotification(BuzzerGatt.SENSOR_DATA, packet, atMs)
+            }
+        }
+        data(1, 1_080.0)
+        controller.stop()
+        fun lines(kind: String) = summary!!.files.single { it.name.endsWith("_$kind.csv") }.readLines().size - 1
+        assertEquals(listOf(20, 10, 10), listOf(lines("hand"), lines("forearm"), lines("upper")))
+        assertTrue(meta().contains("\"sensor_points\": [\"hand\", \"forearm\", \"upper\"]"))
+        // Every point counts its own packets, so the three together are not lost packets.
+        assertTrue(meta().contains("\"packets_lost\": 0"))
+    }
+
+    @Test
+    fun oneSensorGivesOnlyTheHand() {
+        data(1, 1_040.0)
+        controller.stop()
+        assertTrue(summary!!.files.none { it.name.endsWith("_forearm.csv") || it.name.endsWith("_upper.csv") })
+        assertTrue(meta().contains("\"sensor_points\": [\"hand\"]"))
+    }
+
+    @Test
+    fun marksAreSavedAndCanBeTakenBack() {
+        controller.mark(true, 5_000.0)
+        controller.mark(false, 9_000.0)
+        controller.mark(false, 9_100.0)
+        controller.undoMark()
+        assertEquals(LiveCounts(made = 1, missed = 1), controller.counts)
+        controller.stop()
+        val file = summary!!.files.single { it.name.endsWith("_marks.csv") }
+        assertEquals(listOf("t_ms,made", "5000.0,1", "9000.0,0"), file.readLines())
+        assertTrue(meta().contains("\"marked_made\": 1") && meta().contains("\"marked_missed\": 1"))
+    }
+
+    /** The fake sleeve of the app, with a snap every 4 s. The sixth of every six is faster. */
+    private fun playFakeSleeve(vibrate: Boolean): List<List<String>> {
+        controller.stop()
+        summary = null
+        assertTrue(controller.start(SessionForm(player = "P01", vibrate = vibrate)) { summary = it })
+        val stream = FakeStream(240, 0)
+        var marked = 0
+        for (now in 0L..23_900_000L step 10_000) {
+            for (bytes in stream.due(now, 19)) sleeve.onNotification(BuzzerGatt.SENSOR_DATA, bytes, now / 1000.0)
+            if (now % 1_000_000 == 0L) {
+                val echo = sleeve.rememberPing(now / 1000.0)
+                sleeve.onNotification(BuzzerGatt.STATUS, FakeCommand.pingReply(echo, now), now / 1000.0)
+            }
+            val shot = controller.counts.lastShot
+            if (shot != null && shot.number > marked) {
+                controller.mark(true, now / 1000.0)
+                marked = shot.number
+            }
+        }
+        controller.stop()
+        return summary!!.files.single { it.name.endsWith("_feedback.csv") }.readLines().drop(1).map { it.split(",") }
+    }
+
+    @Test
+    fun theFastSnapOfTheFakeSleeveIsNoticed() {
+        val rows = playFakeSleeve(vibrate = true)
+        assertEquals(6, rows.size)
+        assertTrue(rows.take(5).all { it[8] == "" && it[10] == "0" })
+        assertEquals(listOf("hand", "faster", "1"), rows[5].drop(8))
+        assertTrue(meta().contains("\"vibration\": true"))
+    }
+
+    @Test
+    fun withoutTheChoiceNothingVibratesButTheShotIsWritten() {
+        assertEquals(listOf("hand", "faster", "0"), playFakeSleeve(vibrate = false)[5].drop(8))
     }
 
     @Test

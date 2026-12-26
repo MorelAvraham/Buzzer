@@ -54,7 +54,7 @@ Output columns:
 
 The angles are 2D angles in the image, computed in pixels. With the camera to the side of the shooter they are close to the side view of the body, but they are not 3D angles.
 
-What we checked so far: the script runs on a short video made from one still photo of a person in a lunge, and on a video with no person. The angles on the photo look right by eye. We have not compared them with a measured angle and we have not run the script on basketball video yet.
+What we checked so far: on one public basketball clip the script found a body in 3,352 of 3,378 frames. On a photo of a person in a lunge the angles look right by eye. We have not compared them with a measured angle.
 
 ## Find the ball
 

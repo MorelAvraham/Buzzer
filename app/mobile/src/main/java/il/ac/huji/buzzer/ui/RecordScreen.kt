@@ -67,10 +67,14 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import il.ac.huji.buzzer.analysis.LiveShot
+import il.ac.huji.buzzer.analysis.MadeAverage
 import il.ac.huji.buzzer.ble.Link
+import il.ac.huji.buzzer.ble.SensorPoint
 import il.ac.huji.buzzer.ble.SleeveConnection
 import il.ac.huji.buzzer.ble.SleeveState
 import il.ac.huji.buzzer.camera.VideoRotation
+import il.ac.huji.buzzer.record.LiveCounts
 import il.ac.huji.buzzer.record.SessionController
 import il.ac.huji.buzzer.record.SessionFolder
 import il.ac.huji.buzzer.record.SessionFolders
@@ -90,6 +94,17 @@ fun startBlocker(playerOk: Boolean, camera: CameraState, enoughSpace: Boolean): 
     !enoughSpace -> "Not enough free space for a video. Share and delete old sessions first."
     !playerOk -> "Add a player code to start."
     else -> null
+}
+
+/** What the app says about a shot that differs. It names a difference, not a mistake. */
+fun differenceText(shot: LiveShot): String? {
+    val d = shot.difference ?: return null
+    val where = when (d.point) {
+        SensorPoint.HAND -> "hand"
+        SensorPoint.FOREARM -> "forearm"
+        SensorPoint.UPPER_ARM -> "upper arm"
+    }
+    return "Shot ${shot.number}: the $where was ${if (d.faster) "faster" else "slower"} than in your made shots."
 }
 
 /**
@@ -122,9 +137,13 @@ fun RecordScreen(
     var notes by rememberSaveable { mutableStateOf("") }
     var fps by rememberSaveable { mutableIntStateOf(last.fps) }
     var rateHz by rememberSaveable { mutableIntStateOf(last.sensorRateHz) }
+    var vibrate by rememberSaveable { mutableStateOf(false) }
     var more by rememberSaveable { mutableStateOf(false) }
 
     var elapsedMs by remember { mutableLongStateOf(0L) }
+    /** Goes up with every mark, so that the counts change at once and not with the next tick of the clock. */
+    var marked by remember { mutableIntStateOf(0) }
+    val counts = remember(elapsedMs, marked, phase) { vm.counts }
     var askToStop by remember { mutableStateOf(false) }
     val free = remember(phase) { freeBytes(context, SessionController.sessionsDir(context)) }
 
@@ -205,11 +224,17 @@ fun RecordScreen(
             notes = notes.trim(),
             frameRate = fps,
             sensorRateHz = rateHz,
+            vibrate = vibrate,
         )
         if (vm.start(form, sleeve)) {
             haptics.performHapticFeedback(HapticFeedbackType.LongPress)
             settings.lastForm = LastForm(form.player, side, fps, rateHz)
         }
+    }
+    fun mark(made: Boolean?) {
+        if (made == null) vm.undoMark() else vm.mark(made)
+        marked++
+        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
     }
     fun stop() {
         haptics.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -253,6 +278,7 @@ fun RecordScreen(
                             keyboard = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                         )
                         Choice("Sensor samples per second (not decided yet)", SAMPLE_RATES, rateHz, { rateHz = it }, { "$it" })
+                        Choice("Vibrate when a shot differs (experiment)", listOf(false, true), vibrate, { vibrate = it }, { if (it) "On" else "Off" })
                         Field(notes, { notes = it.take(500) }, "Notes (optional)", singleLine = false)
                     }
                 } else {
@@ -261,7 +287,7 @@ fun RecordScreen(
                 SessionFolders.storageWarning(free, fps)?.let { Notice(it, Tone.WARN) }
             }
             RecordPhase.RECORDING, RecordPhase.SAVING ->
-                RecordingPanel(sleeve, sleeveState, state.recordsSensor, vm.sensorSamples, elapsedMs, if (landscape) 76.dp else 170.dp)
+                RecordingPanel(sleeve, sleeveState, state.recordsSensor, vm.sensorSamples, elapsedMs, counts, if (landscape) 76.dp else 170.dp)
             RecordPhase.DONE -> state.summary?.let { DonePanel(it) }
         }
     }
@@ -271,7 +297,10 @@ fun RecordScreen(
                 if (blocker != null) Body(blocker)
                 MainButton("Start recording", ::start, icon = Icons.Record, enabled = blocker == null)
             }
-            RecordPhase.RECORDING -> MainButton("Stop and save", ::stop, color = Court.colors.chalk, onColor = Court.colors.floor)
+            RecordPhase.RECORDING -> {
+                MarkButtons(counts, ::mark)
+                MainButton("Stop and save", ::stop, color = Court.colors.chalk, onColor = Court.colors.floor)
+            }
             RecordPhase.SAVING -> MainButton("Saving", {}, enabled = false)
             RecordPhase.DONE -> {
                 val summary = state.summary
@@ -557,6 +586,7 @@ private fun RecordingPanel(
     recordsSensor: Boolean,
     samples: Int,
     elapsedMs: Long,
+    counts: LiveCounts,
     chartHeight: Dp,
 ) {
     if (!recordsSensor) {
@@ -571,6 +601,7 @@ private fun RecordingPanel(
         state.link != Link.CONNECTED -> Notice("The sleeve is disconnected. The video goes on without the hand data.", Tone.BAD)
         silent -> Notice("No data is arriving from the sleeve. The video goes on.", Tone.BAD)
     }
+    counts.lastShot?.let(::differenceText)?.let { Notice(it, Tone.WARN) }
     // With a notice above it the chart gets shorter, so the counts stay on the screen.
     LivePanel(live, state.streaming && !silent, chartHeight = if (trouble && chartHeight > 104.dp) 104.dp else chartHeight)
     StatRow {
@@ -578,6 +609,19 @@ private fun RecordingPanel(
         // Counted again with every tick of the clock on the screen.
         Stat("Samples", count(remember(elapsedMs) { samples }), Modifier.weight(1f))
         Stat("Lost", number(lostPercent(state)), Modifier.weight(1f), unit = "%")
+    }
+    if (counts.reference < MadeAverage.MIN_SHOTS) {
+        Body("Mark ${MadeAverage.MIN_SHOTS} made shots and the app compares the next ones with them. So far ${counts.reference}.")
+    }
+}
+
+/** For the person beside the phone, after every shot. The marks are saved with the session. */
+@Composable
+private fun MarkButtons(counts: LiveCounts, onMark: (Boolean?) -> Unit) {
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        QuietButton("Made ${counts.made}", { onMark(true) }, Modifier.weight(1.2f), color = Court.colors.good)
+        QuietButton("Missed ${counts.missed}", { onMark(false) }, Modifier.weight(1.4f), color = Court.colors.bad)
+        QuietButton("Undo", { onMark(null) }, Modifier.weight(1f), enabled = counts.made + counts.missed > 0)
     }
 }
 
@@ -621,7 +665,12 @@ fun FilesPanel(folder: SessionFolder) {
             val f = folder.files.firstOrNull { it.name.endsWith(ending) }
             CheckLine(f != null, name, f?.let { SessionFolders.formatBytes(it.length()) } ?: "missing")
         }
-        for ((ending, name) in listOf("_shots.csv" to "Shot results", "_frames.csv" to "Ball positions")) {
+        for ((ending, name) in listOf(
+            "_marks.csv" to "Made and missed marks",
+            "_feedback.csv" to "Shots the sleeve found",
+            "_shots.csv" to "Shot results",
+            "_frames.csv" to "Ball positions",
+        )) {
             folder.files.firstOrNull { it.name.endsWith(ending) }?.let {
                 CheckLine(true, name, SessionFolders.formatBytes(it.length()))
             }

@@ -23,13 +23,14 @@ For U1, U2 and the demo. One session takes about 40 minutes with 100 shots. You 
 - Ten shots, then a break of a minute. Stop the recording every 20 to 25 shots, so that one mistake does not cost everything.
 - Hold the ball still for a second before every shot.
 - One ball only. The person who returns the ball waits until the ball has landed.
-- A second person writes on paper: shot number, made or missed, and off the backboard or not.
+- A second person presses **Made** or **Missed** in the app after every shot, without moving the phone. If that shakes the tripod, only write on paper.
+- He also writes on paper: shot number, made or missed, and off the backboard or not.
 - Shoot as usual. Misses are needed too. Below 10 made and 10 missed shots nothing can be compared.
 
 ## After the session
 
-1. Look at one recording before you leave the court. Can you see the ball in the air on every shot?
+1. Look at one recording before you leave the court. Can you see the ball in the air on every shot? If you have a laptop with you, run `python check_session.py` on the folder.
 2. Copy the session folder to the team folder. Not to the Drive folder that is open to everyone with the link.
-3. Write the paper list into `<session>_labels.csv` with the columns `shot` and `made`.
+3. Compare the marks of the app with the paper list. Without marks, write the paper list into `<session>_labels.csv` with the columns `shot` and `made`.
 4. Mark the court and run the analysis, see [analysis/README.md](../analysis/README.md).
 5. Watch the `_check.mp4` video. Every shot has to be found once, and the word release has to come when the ball leaves the hand.

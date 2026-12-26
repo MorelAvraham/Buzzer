@@ -6,6 +6,8 @@ import android.hardware.camera2.CameraCaptureSession
 import android.hardware.camera2.CameraCharacteristics
 import android.hardware.camera2.CameraMetadata
 import android.hardware.camera2.CaptureRequest
+import android.hardware.camera2.CaptureResult
+import android.hardware.camera2.TotalCaptureResult
 import android.media.MediaExtractor
 import android.media.MediaFormat
 import android.os.SystemClock
@@ -35,6 +37,7 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.LifecycleOwner
 import java.io.File
 import java.util.Collections
+import java.util.concurrent.ConcurrentHashMap
 
 /** What one recording produced. */
 data class VideoResult(
@@ -49,7 +52,19 @@ data class VideoResult(
     val measuredFps: Double? = null,
     /** Gaps longer than 1.5 frames: dropped or late frames. */
     val longGaps: Int = 0,
-)
+    /** False if all frame times could be off by a frame, see [FrameTimes.align]. */
+    val startSure: Boolean = true,
+) {
+    /** What is wrong with the frame times, in words, or null. The video itself can still be fine. */
+    val timeWarning: String?
+        get() = when {
+            videoFrames == 0 || frameTimes == null -> null
+            matchedFrames < videoFrames * 0.99 ->
+                "Only $matchedFrames of $videoFrames frames have a time from the camera. Do not use this video for the release time."
+            !startSure -> "The time of the whole video could be off by one frame. Check it with a tap on the ball."
+            else -> null
+        }
+}
 
 /**
  * Records video with CameraX and gives every frame of the file a time on the phone clock.
@@ -63,6 +78,12 @@ class VideoRecorder(context: Context) {
     private val app = context.applicationContext
     private val mainExecutor = ContextCompat.getMainExecutor(app)
     private val frames = Collections.synchronizedList(ArrayList<CapturedFrame>())
+
+    /** How long each frame was exposed, by its time stamp. */
+    private val exposures = ConcurrentHashMap<Long, Long>()
+
+    /** When [stop] was called, on the clock of the camera time stamps. Null if the recording ended by itself. */
+    private var stopNs: Long? = null
 
     @Volatile
     private var collecting = false
@@ -88,6 +109,16 @@ class VideoRecorder(context: Context) {
             frameNumber: Long,
         ) {
             if (collecting) frames.add(CapturedFrame(timestamp, SystemClock.elapsedRealtimeNanos()))
+        }
+
+        override fun onCaptureCompleted(
+            session: CameraCaptureSession,
+            request: CaptureRequest,
+            result: TotalCaptureResult,
+        ) {
+            if (!collecting) return
+            val timestamp = result.get(CaptureResult.SENSOR_TIMESTAMP) ?: return
+            exposures[timestamp] = result.get(CaptureResult.SENSOR_EXPOSURE_TIME) ?: return
         }
     }
 
@@ -225,6 +256,8 @@ class VideoRecorder(context: Context) {
         if (recording != null) return onDone(failed(videoFile, "A recording is already running."))
         val capture = videoCapture ?: return onDone(failed(videoFile, CAMERA_NOT_READY))
         frames.clear()
+        exposures.clear()
+        stopNs = null
         collecting = true
         val options = FileOutputOptions.Builder(videoFile).build()
         recording = try {
@@ -243,7 +276,13 @@ class VideoRecorder(context: Context) {
     }
 
     fun stop() {
-        recording?.stop()
+        val running = recording ?: return
+        // CameraX reads the time inside this call and keeps the frames up to it. A camera that is not
+        // REALTIME uses the clock of System.nanoTime().
+        if (stopNs == null) {
+            stopNs = if (timestampSource == "REALTIME") SystemClock.elapsedRealtimeNanos() else System.nanoTime()
+        }
+        running.stop()
     }
 
     /**
@@ -259,13 +298,18 @@ class VideoRecorder(context: Context) {
         val reported = synchronized(frames) { frames.toList() }
         return try {
             val pts = readVideoPtsUs(videoFile)
-            val aligned = FrameTimes.align(reported.map { it.sensorTsNs }, pts)
+            // After an early end the stop moment says nothing about the last frame.
+            val alignment = FrameTimes.align(
+                reported.map { it.sensorTsNs }, pts, stopNs.takeIf { early == null }, exposures.toMap(),
+            )
+            val aligned = alignment.frames
             val offset = FrameTimes.clockOffsetNs(reported, realtimeSource = source == "REALTIME")
             frameTimesFile.bufferedWriter().use { FrameTimes.writeCsv(it, aligned, offset) }
             VideoResult(
                 videoFile, frameTimesFile, aligned.size, aligned.count { it.matched }, reported.size, source, early,
                 measuredFps = FrameTimes.measuredFps(aligned),
                 longGaps = FrameTimes.longGaps(aligned),
+                startSure = alignment.startSure,
             )
         } catch (e: Exception) {
             failed(videoFile, listOfNotNull(early, "The frame times could not be written: ${e.message}").joinToString(" "))

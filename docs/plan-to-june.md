@@ -6,13 +6,14 @@ A proposal for the team, 26 December 2026. The dates of January are the same as 
 
 | Part | State | What is missing |
 |---|---|---|
-| App | Records video and up to three sensor points on one clock. Tests pass | A check with a real sleeve |
+| App | Records video and up to three sensor points on one clock, and the made and missed marks. Tests pass | A check with a real sleeve |
 | Firmware | One sensor, and three sensors with three motors. Both compile, the logic is tested on a laptop | It has never run on a board |
 | Holders | Drawn, print files exist | Nothing is printed. The battery has to be measured first |
 | Video analysis | Finds the ball, the release and the result. Checked on one public clip with 29 made shots | Our own video, and shots that miss |
+| Answers to U1 to U6 | Scripts that count the results and print the tables | The measurements |
 | Sensor analysis | Shots, release, elbow and wrist angle. Checked on made up data | Real recordings |
 | Result page | One page per session | |
-| Analysis on the phone | Not written | U1 to U3 have to be answered first, so that we move the right thing |
+| Analysis on the phone | The app finds shots in the sensor data and compares their speed with the made shots during a session. It can ask for a vibration | A real sleeve and a player. Finding the ball in the video on the phone is not written, U1 comes first |
 | Our own board | Not drawn | A full sleeve that works with the development board |
 
 ## January, the MVP

@@ -1,8 +1,8 @@
 # app
 
-The Android phone app, in Kotlin. It connects to the sleeve over BLE, records the video and the sleeve data on one clock, shows a list of the shots with their measures, plays the video of any shot, and marks the measures that were different from the player's own made shots.
+The Android phone app, in Kotlin. It connects to the sleeve over BLE, records the video and the sleeve data on one clock, lets a person mark the made and missed shots, and compares every shot with the player's own made shots.
 
-Status: the stage 1 recorder is written and its logic is unit tested on a laptop. **It has not been run on a phone, with a real sleeve or with a real camera yet.** The screens are below. Issues #17 to #23 say what is left to check on a device.
+Status: version 0.4. The logic is tested on a computer. **An earlier version ran on one phone on 26 December 2026. This version has not run on a phone, and no version has recorded a real sleeve.** Issues #17 to #23 say what is left to check on a device.
 
 ## Stage 1 needs only three things
 
@@ -10,7 +10,7 @@ Status: the stage 1 recorder is written and its logic is unit tested on a laptop
 2. **Record** the video and the sensor data on one clock.
 3. **Export** the files for the laptop analysis, named as in [data/README.md](../data/README.md).
 
-Finding the shots and the ball on the phone, and playing the video of a shot, come in stage 2. Until then the app can show the results that the laptop analysis wrote.
+The app also has the first part of stage 2: it finds shots in the sensor data while recording and compares them, see [Comparison during a session](#comparison-during-a-session). Finding the ball in the video on the phone, and playing the video of a shot, are not written. The app can show the results that the laptop analysis wrote.
 
 ## Screens
 
@@ -20,7 +20,7 @@ The bar at the bottom has five places. During a recording it is hidden, so a wro
 |---|---|---|---|
 | Home | Home | What is ready (sleeve, camera, space), a button to record, the last session | |
 | Sleeve | Sleeve | One clear state at a time: needs permission, permission blocked (opens the app settings), Bluetooth is off, location is off (Android 10 and 11), looking, no sleeve found, connecting, connecting again, connected, live. Live graph of the hand, lost packets, samples that arrive, ping round trip | #18, #19 |
-| Record | Record | Set up with a framing guide, record with a clock, a live graph and counters, then what was saved. Works upright and on its side. Starts with the player code and the choices of the last session | #22 |
+| Record | Record | Set up with a framing guide, record with a clock, a live graph and counters, buttons for made and missed, then what was saved. Works upright and on its side. Starts with the player code and the choices of the last session | #22 |
 | Sessions | Sessions | Every recording, what is missing, its size | #22 |
 | Sessions | Session | The hand sensor over the whole session with the wrist snaps marked, the files, share and delete. With results from the laptop also the shots | #22 |
 | Sessions | Shot | The path of the ball, the wrist at the release, and the difference from the player's other made shots | |
@@ -36,6 +36,17 @@ The bar at the bottom has five places. During a recording it is hidden, so a wro
 **Wrist snaps.** The app marks every turn of the hand faster than 300 °/s, at least one second apart (`analysis/SnapDetector.kt`). The numbers are guesses. They have only been tried on made-up data, and the app does not know if a snap was a shot.
 
 **The comparison** uses only the player's own made shots in the same session, without the shot itself. With fewer than 5 other made shots the screen says that this is not enough. The 5 is also a guess.
+
+## Comparison during a session
+
+1. After every shot, a person beside the phone presses **Made** or **Missed**. **Undo** takes back the last mark. The marks are saved in `marks.csv` and the laptop analysis uses them. This also works without a sleeve.
+2. With a sleeve, the app finds every fast turn of the hand and takes the highest turning speed of each sensor point around it.
+3. After 5 made shots, each new shot is compared with them. If a point is more than 2 standard deviations from its usual speed, the app names the point that is furthest away.
+4. Under **Record**, **More details**, choose **Vibrate when a shot differs**. Then the sleeve also vibrates at that point. This is off when the screen opens, because nobody has tried it on a player yet. That is U6.
+
+Every shot that was found is written to `feedback.csv`, also when the vibration is off, with the time of the peak and the time of the decision. In the tests the decision comes 120 to 180 ms after the peak. That is without the way over Bluetooth and without the motor, so it does not answer U5.
+
+The limits in `analysis/LiveFeedback.kt` are guesses. The comparison uses speeds and not joint angles, because the angles need a calibration and are computed on the laptop.
 
 ## Design
 
@@ -55,10 +66,10 @@ Colours are in `ui/theme/Theme.kt`, type in `ui/theme/Type.kt`, the building blo
 | `ble` | Packet decoder, lost packet count, BLE scan and connect, commands, time pings | 1 (read), 2 (vibration) |
 | `sync` | Board clock unwrap and the board time to phone time mapping | 1 |
 | `camera` | CameraX video with a time for every frame, camera info | 1 |
-| `analysis` | Reads `hand.csv`, `shots.csv` and `frames.csv`, finds wrist snaps, averages the made shots, turns pixels into the ball path in metres | 1 |
-| `record` | Session names, `hand.csv`, `meta.json`, and the session that ties video and sensor together | 1 |
+| `analysis` | Reads `hand.csv`, `shots.csv` and `frames.csv`, finds wrist snaps, averages the made shots, turns pixels into the ball path in metres. `LiveFeedback.kt` compares the shots during a session | 1, 2 |
+| `record` | Session names, `hand.csv`, with the full sleeve also `forearm.csv` and `upper.csv`, `meta.json`, and the session that ties video and sensor together | 1 |
 | `ui` | The screens, the design and the graphs | 1 |
-| `shots`, `replay` | Finding shots and the ball on the phone with LiteRT, and replay | 2, not started |
+| `shots`, `replay` | Finding the ball on the phone, and replay | 2, not started |
 
 ## One session on the phone
 
@@ -72,6 +83,10 @@ Colours are in `ui/theme/Theme.kt`, type in `ui/theme/Type.kt`, the building blo
   20261201_P01_S01_video.mp4
   20261201_P01_S01_frametimes.csv
   20261201_P01_S01_hand.csv
+  20261201_P01_S01_forearm.csv    only with the full sleeve
+  20261201_P01_S01_upper.csv      only with the full sleeve
+  20261201_P01_S01_marks.csv      only if shots were marked
+  20261201_P01_S01_feedback.csv   only if the sleeve found shots
   20261201_P01_S01_meta.json
 ```
 
@@ -107,9 +122,10 @@ If the sleeve is not connected, only the video is recorded and the summary says 
 1. Install the app on two phones.
 2. Phone B: open **Tools**, **Fake sleeve**, and press **Start the fake sleeve**.
 3. Phone A: open **Sleeve**, press **Find the sleeve**, connect to phone B and press **Show live data**. The graph should show a snap every 4 seconds, and the samples per second, the lost packets and the ping round trip should update.
-4. Phone A: open **Record**, record a minute, open the session and check the four files.
+4. Phone A: open **Record**, choose **Vibrate when a shot differs** under **More details**, and record a minute. Press **Made** after every snap. Every sixth snap is faster. After 5 marks the app should say so, and phone B should show the vibrate command.
+5. Open the session and check the files. Copy it to a laptop and run `python check_session.py` on the folder, see [analysis/README.md](../analysis/README.md).
 
-The fake data is made up: a still hand with a wrist snap every 4 seconds. The fake board clock wraps about 95 s after phone B starts and runs 50 ppm fast, so a recording longer than that also tests the clock handling. When the link cannot keep up, phone B drops packets and the `seq` counter jumps, as the real board would. The packet code of the fake sleeve (`ble/SensorPacketEncoder.kt`, `fake/FakeSleeve.kt`) can serve as a reference for the firmware.
+The fake data is made up: a still hand with a wrist snap every 4 seconds, and every sixth one faster. The fake board clock wraps about 95 s after phone B starts and runs 50 ppm fast, so a recording longer than that also tests the clock handling. When the link cannot keep up, phone B drops packets and the `seq` counter jumps, as the real board would. The packet code of the fake sleeve (`ble/SensorPacketEncoder.kt`, `fake/FakeSleeve.kt`) can serve as a reference for the firmware.
 
 ## Frame rate
 
@@ -190,18 +206,27 @@ On Windows, use `gradlew.bat` instead of `./gradlew`.
 
 On a Linux machine without a phone or an emulator, with JDK 21 and Android SDK platform 37:
 
-- `./gradlew testDebugUnitTest lintDebug assembleDebug` passes: 178 tests, 0 failures, lint with 0 errors.
-- The tests cover the packet decoder (with a packet written byte by byte), lost packets, the clock mapping (with a simulated clock that runs 100 ppm fast), the CSV files, the matching of video frames to camera reports (with dropped frames), session names, `meta.json`, the live graph (with lost packets and a clock that starts again), wrist snaps, the average of the made shots, the ball path, importing results, that each screen opens, and that the sample is marked as made up.
+- `./gradlew testDebugUnitTest lintDebug assembleDebug` passes: 200 tests, 0 failures, lint with 0 errors.
+- The tests cover the packet decoder (with a packet written byte by byte), lost packets, the clock mapping (with a simulated clock that runs 100 ppm fast), the CSV files, the matching of video frames to camera reports (with dropped frames, a changing exposure and 10 minutes at 120 frames per second), a phone in Hebrew, session names, `meta.json`, the live graph (with lost packets and a clock that starts again), wrist snaps, the average of the made shots, the ball path, importing results, marking shots and taking a mark back, the comparison during a session with one and more sensors, that each screen opens, and that the sample is marked as made up.
 - The recording screen is tested with a stand-in for the camera (`NoCamera.kt`): turning the phone during a recording, a new recording after a saved one, a camera that fails, leaving the app during a recording, and Android building the screen again.
 - The sleeve link is tested with Robolectric's stand-in for Bluetooth (`ble/SleeveLinkTest.kt`): connecting again after a drop, giving up, a try that takes too long, Bluetooth turned off and on, a search that finds nothing.
 - The screens were drawn on the computer, dark, light and on their side, with simulated Bluetooth packets and without a camera, and looked at.
 
-Not checked: anything on a real phone, with a real camera or with a real sleeve. The stand-ins show that the app's own logic is right. They do not show how CameraX and Android Bluetooth behave on a device. Check on a phone first:
+First run on a phone, 26 December 2026, with the app of 25 December, on a Samsung Galaxy SM-F966U1 with Android 17 in Hebrew:
+
+- **Camera check** showed a camera clock of type `REALTIME`. The back cameras 0 and 2 and the front cameras 1 and 3 offer 120 frames per second.
+- **Video test** at 30 frames per second measured 30.0, with 676 frames and none dropped. Only 287 of the 676 frames got a time from the camera.
+- The screens were mirrored, because the phone is in Hebrew.
+
+Both problems are fixed since then. The frame times now start from the moment the recording stopped: the last frame of the file is the last one the camera took before that. When this does not settle it, `first_frame_sure` in `meta.json` is false and the app says so. The app now runs from left to right on every phone, like its English text. The tests repeat both problems (`camera/FrameTimesTest.kt`, `HebrewPhoneTest.kt`). **The fixes have not run on a phone yet.** Run the video test again and expect a time for every frame.
+
+Not checked: recording a session on a phone, 60 and 120 frames per second, turning the phone, Bluetooth between two phones and a real sleeve. The stand-ins show that the app's own logic is right. They do not show how CameraX and Android Bluetooth behave on a device. Check on a phone first:
 
 - Turn the phone during a recording, with auto-rotate on and off, and check that the picture stays and the video file has the right direction.
 - Record, save, press **Record again** and check that the camera picture comes back.
 - Press Home during a recording and check that the session is saved and the video plays.
 - With the fake sleeve on a second phone: walk away until the link drops, come back, and check that the live data starts again. Turn Bluetooth off and on.
+- Mark shots during a recording and check `marks.csv` against a paper list.
 - Refuse the camera permission twice and check that the button opens the app settings.
 - Read the light colours on a court in the sun.
 

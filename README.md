@@ -2,11 +2,28 @@
 
 # Buzzer
 
-Buzzer gives basketball players feedback on their shooting technique while they practise alone. The player wears a sensor sleeve on the shooting arm and puts a phone on a tripod to the side. The sleeve measures the arm, the camera measures the ball and the body, and the phone app shows each shot and marks what was different from the player's own made shots. It is for players who train alone, without a coach.
+[![app](https://github.com/MorelAvraham/Buzzer/actions/workflows/app.yml/badge.svg?branch=main)](https://github.com/MorelAvraham/Buzzer/actions/workflows/app.yml)
+[![python and firmware tests](https://github.com/MorelAvraham/Buzzer/actions/workflows/python.yml/badge.svg?branch=main)](https://github.com/MorelAvraham/Buzzer/actions/workflows/python.yml)
+
+Buzzer helps basketball players who train alone. The player wears a sensor sleeve on the shooting arm and puts a phone on a tripod to the side. The sleeve measures the arm, the camera measures the ball and the body, and the program shows what was different from the player's own made shots.
 
 Final engineering project, Hebrew University of Jerusalem, course 67547, group 106.
 
-## The system
+## Where we are
+
+Updated on 26 December 2026. **The code is written and tested on a computer. No shot of ours has been measured yet.**
+
+| Part | What works on a computer | What was not checked |
+|---|---|---|
+| [App](app/) | Records video and up to three sensors on one clock. Marks made and missed shots. Compares each shot with the made shots and can ask the sleeve to vibrate | An earlier version ran on one phone. This one has not. No recording with a sleeve |
+| [Firmware](firmware/) | One sensor, or three sensors and three motors, over Bluetooth. Both versions compile | It has never run on a board |
+| [Video analysis](vision/) | Finds the ball, the release, and made or missed. Found 29 of 29 shots in one public clip | Our own video. Shots that miss, because the clip has none |
+| [Session analysis](analysis/) | One page with the results of a session. Tables that answer the open questions | A real recording |
+| [Hardware](hardware/) | The parts are here, except the batteries, the sleeve, the tripod and the tape | Nothing is soldered or worn yet |
+
+What has to be measured next is in the [plan](docs/plan-to-june.md).
+
+## How it works
 
 ```mermaid
 flowchart LR
@@ -35,125 +52,105 @@ flowchart LR
     OUT -- "vibration command, stage 2 only" --> BOARD
 ```
 
-More detail in [docs/architecture.md](docs/architecture.md).
+**Stage 1, until January 2027.** One sensor on the hand and the camera. The analysis runs on a laptop after the session.
 
-## Who measures what
+**Stage 2, until June 2027.** Three sensors and three motors. The sleeve vibrates right after a shot, at the point of the arm that moved differently.
 
-| Measure | Camera | Sleeve |
+| Measure | From | Note |
 |---|---|---|
-| Made or missed | Yes | No |
-| Release height | Yes, in metres | No |
-| Arc of the ball | Yes | No |
-| Legs and back posture | Yes, from a body pose model | No |
-| Release time | Yes, one frame every 33 ms | Yes, expected to be more exact |
-| Elbow angle | Check only | Yes |
-| Wrist snap | No | Yes |
-| Vibration feedback | No | Yes, stage 2 only |
+| Made or missed | Camera, or a button in the app | |
+| Release height, angle and speed, highest point | Camera | In metres, with the rim as the scale |
+| Knees and back | Camera | From a body pose model |
+| Release time | Camera and sleeve | One video frame lasts 33 ms at 30 frames per second. The sleeve is expected to be more exact |
+| Wrist snap | Sleeve | Stage 1 uses the turning speed of the hand |
+| Elbow and wrist angle | Sleeve, stage 2 | The camera is only a check |
 
-The camera values are also the labels used to train and test the sleeve models. More in [docs/measures.md](docs/measures.md).
+More in [architecture](docs/architecture.md) and [measures](docs/measures.md).
 
-## Offline first, then real time
+<img src="docs/assets/app_recording.png" alt="The recording screen of the app: a graph of the hand, buttons for made and missed, and a note that shot 9 was faster" width="240">
 
-- **Stage 1, offline (until January 2027):** one sensor on the hand and the camera. The analysis runs on a laptop after the session, in Python.
-- **Stage 2, real time (until June 2027):** the full sleeve with three sensors. The same analysis runs on the phone during practice, and the sleeve vibrates right after the release at the joint that moved differently.
+*The recording screen. It was drawn on a computer with made up sensor data and without a camera.*
 
-## Repository map
+## Try it
 
-| Folder | What is in it |
-|---|---|
-| [analysis/](analysis/) | Python analysis: one session in, numbers for every shot and a result page out. Not run on our own recordings yet |
-| [vision/](vision/) | Python video analysis: body pose, ball, release, made or missed. Checked on one public clip |
-| [app/](app/) | Android app in Kotlin that records the video and the sleeve. An earlier version ran on a phone, see [app/README.md](app/README.md) |
-| [firmware/](firmware/) | ESP32-S3 firmware in ESP-IDF for one hand sensor or the full sleeve, BLE packet format (compiles, not run on a board yet) |
-| [hardware/](hardware/) | Sleeve hardware and the bill of materials |
-| [models/](models/) | Where trained models are described, and the LiteRT export for the phone |
-| [data/](data/) | Data policy, file names and CSV columns. No data in Git |
-| [docs/](docs/) | [Plan until June](docs/plan-to-june.md), [filming guide](docs/filming-guide.md), [test protocols](docs/test-protocols.md), [consent form](docs/consent-form.md), architecture, measures, open questions, decision log, course reports |
-
-## Setup
-
-Clone the repository:
+You need no hardware for any of these.
 
 ```bash
 git clone https://github.com/MorelAvraham/Buzzer.git
+cd Buzzer
 ```
 
-Then follow the README of the part you work on.
-
-### Python (analysis and vision)
-
-Python 3.10 or newer. Each folder has its own virtual environment.
+**A small made up session, with Python 3.10 or newer:**
 
 ```bash
 cd analysis
-python3 -m venv .venv
-source .venv/bin/activate
+python3 -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
 python shots_from_session.py --sensor sample/synthetic_hand.csv --frames sample/synthetic_frames.csv --out out/synthetic_shots.csv
 ```
 
-For `vision/`, do the same in that folder, and download the pose model as described in [vision/README.md](vision/README.md).
+**A video of your own.** Film a few free throws from the side with the phone on a tripod, then follow [analysis/README.md](analysis/README.md).
 
-### Android (app)
+**The app with two phones.** One phone plays the sleeve. Install the app on both and follow [this list](app/README.md#test-with-two-phones-before-the-sleeve-exists).
 
-Install the latest stable Android Studio from https://developer.android.com/studio, then the latest Android SDK Platform and Platform-Tools from its SDK Manager. Turn on USB debugging on the phone. Build steps are in [app/README.md](app/README.md).
+**All the tests:**
 
-### Firmware
+| Part | Command | Needs |
+|---|---|---|
+| Analysis and vision | `python -m pytest` in `analysis/` and in `vision/` | `pip install pytest` and the requirements of the folder |
+| Firmware logic | `make` in `firmware/sleeve/test/` | A C compiler |
+| App | `./gradlew testDebugUnitTest lintDebug` in `app/` | JDK 21 and the Android SDK |
 
-ESP-IDF v5.5.4 for the ESP32-S3. Install steps, wiring and the first test are in [firmware/README.md](firmware/README.md).
+GitHub runs the tests of a part for every pull request that changes it.
 
-```bash
-cd firmware/sleeve
-idf.py set-target esp32s3
-idf.py build
-idf.py -p /dev/ttyACM0 flash monitor
-```
+## What is where
 
-## Roadmap
+| Folder | What is in it |
+|---|---|
+| [app/](app/) | Android app in Kotlin |
+| [firmware/](firmware/) | Firmware for the ESP32-S3 in C, the wiring, and the Bluetooth packet format |
+| [vision/](vision/) | From a video to the ball, the release and the body, in Python |
+| [analysis/](analysis/) | From a recording to the numbers and the result page, in Python |
+| [hardware/](hardware/) | Parts and prices |
+| [data/](data/) | File names, columns and the data policy. The recordings themselves are never in Git |
+| [models/](models/) | Rules for trained models. There is none yet |
+| [docs/](docs/) | The documents below |
 
-**MVP, the skateboard (demo day, January 2027).** One sensor on the hand and the camera, free throws only, all analysis offline on a laptop. For every shot: release time, release height, made or missed, and the wrist snap speed. No real-time feedback.
+| To do this | Read this |
+|---|---|
+| Film a session | [Filming guide](docs/filming-guide.md) and [consent form](docs/consent-form.md) |
+| Run an experiment | [Test protocols](docs/test-protocols.md) and [open questions U1 to U6](docs/experiments.md) |
+| See the dates and the risks | [Plan until June](docs/plan-to-june.md) |
+| See why something was decided | [Decision log](docs/decisions.md) |
+| Change the code | [CONTRIBUTING.md](CONTRIBUTING.md) |
 
-**Must have, the bike (June 2027).** The full sleeve with three sensors and the elbow and wrist angles, first offline. Then the analysis moves to the phone and the sleeve vibrates after the release. Our own board is designed in parallel, and the development board is the backup. A test with eight shooters.
+## Goals
 
-**Stretch, the car.** More shot types, and shot detection on the sleeve itself.
-
-Out of scope: games, defended shots, more than one player in the picture.
-
-### First targets
-
-These are targets, not results. Nothing has been measured yet.
+These are targets, not results. Nothing has been measured on our own shots yet.
 
 | Measure | Minimum | Target |
 |---|---|---|
 | Shots found by the sleeve | 90% | 97% |
-| Release time, error against slow-motion video | 50 ms | 20 ms |
+| Release time, error against slow motion video | 50 ms | 20 ms |
 | Release height, error | 10 cm | 5 cm |
 | Made or missed, correct | 90% | 97% |
 | Elbow angle, error | 10 degrees | 5 degrees |
-| Stage 2 delay from release to vibration | 1 s | 0.5 s |
+| Stage 2, from the release to the vibration | 1 s | 0.5 s |
 
-The open questions behind these targets, U1 to U6, are in [docs/experiments.md](docs/experiments.md). Decisions are in [docs/decisions.md](docs/decisions.md).
+- [x] The project changes to basketball shooting (November 2026)
+- [x] Milestone 1, preliminary report (17 November 2026)
+- [ ] Milestone 2, progress presentation (29 December 2026)
+- [ ] MVP demo, free throws with one sensor and the camera (January 2027)
+- [ ] U1 and U2 answered with our own shots
+- [ ] Full sleeve with vibration, tested by eight shooters (June 2027)
+- [ ] Final exhibition (June 2027)
+
+Later, if there is time: more kinds of shots, and finding the shot on the sleeve itself. Not planned: games, defended shots, and more than one player in the picture.
 
 ## Team
 
-Morel Avraham, Barak Kappah, Eitan Simckes.
+Morel Avraham, Barak Kappah, Eitan Simckes. Mentor: Daniella Har Shalom.
 
-Mentor: Daniella Har Shalom.
+[Project page in Notion](https://app.notion.com/p/Buzzer-Group-106-67547-03f3bbd7caaa8320b7b60121d3fc1436).
 
-- Project page: [Notion](https://app.notion.com/p/Buzzer-Group-106-67547-03f3bbd7caaa8320b7b60121d3fc1436)
-- Course reports: [docs/milestone-1/](docs/milestone-1/)
-- How we work: [CONTRIBUTING.md](CONTRIBUTING.md)
-
-## Status
-
-- [x] Topic changed to basketball shooting, and the plan written (November 2026)
-- [ ] Course Milestone 1: preliminary report
-- [ ] Parts for the first sleeve bought
-- [ ] App records the video and one hand sensor on one clock
-- [ ] Open questions U1 and U2 answered
-- [ ] MVP demo (January 2027)
-- [ ] Final exhibition (June 2027)
-
-## Project history
-
-Started in August 2026 as CoachPocket, a barbell strength coach, and changed to basketball in November 2026.
+The project started in August 2026 as CoachPocket, a barbell strength coach. That code is in the Git history.
