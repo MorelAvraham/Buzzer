@@ -61,14 +61,14 @@ The camera values are also the labels used to train and test the sleeve models. 
 
 | Folder | What is in it |
 |---|---|
-| [analysis/](analysis/) | Stage 1 Python analysis: one session in, one row per shot out |
-| [vision/](vision/) | Python video analysis: body pose script, plan for the ball and hoop detector |
-| [app/](app/) | Android app in Kotlin: stage 1 recorder, not yet run on a phone |
-| [firmware/](firmware/) | ESP32-S3 firmware in ESP-IDF, draft BLE packet format (plan only so far) |
+| [analysis/](analysis/) | Python analysis: one session in, numbers for every shot and a result page out. Not run on our own recordings yet |
+| [vision/](vision/) | Python video analysis: body pose, ball, release, made or missed. Checked on one public clip |
+| [app/](app/) | Android app in Kotlin that records the video and the sleeve. An earlier version ran on a phone, see [app/README.md](app/README.md) |
+| [firmware/](firmware/) | ESP32-S3 firmware in ESP-IDF for one hand sensor or the full sleeve, BLE packet format (compiles, not run on a board yet) |
 | [hardware/](hardware/) | Sleeve hardware and the bill of materials |
 | [models/](models/) | Where trained models are described, and the LiteRT export for the phone |
 | [data/](data/) | Data policy, file names and CSV columns. No data in Git |
-| [docs/](docs/) | Architecture, measures, open questions, decision log, course reports |
+| [docs/](docs/) | [Plan until June](docs/plan-to-june.md), [filming guide](docs/filming-guide.md), [test protocols](docs/test-protocols.md), [consent form](docs/consent-form.md), architecture, measures, open questions, decision log, course reports |
 
 ## Setup
 
@@ -100,7 +100,7 @@ Install the latest stable Android Studio from https://developer.android.com/stud
 
 ### Firmware
 
-ESP-IDF v5.5 for the ESP32-S3. Full install steps are in [firmware/README.md](firmware/README.md). Once the project exists:
+ESP-IDF v5.5.4 for the ESP32-S3. Install steps, wiring and the first test are in [firmware/README.md](firmware/README.md).
 
 ```bash
 cd firmware/sleeve
