@@ -20,14 +20,24 @@ class BallPathTest {
     }
 
     @Test
-    fun stopsWhereTheBallIsLost() {
-        val frames = listOf(frame(0.0, 100.0, 205.0), frame(33.0, 120.0, 180.0), frame(67.0, null, null), frame(100.0, 160.0, 150.0))
-        assertEquals(2, BallPath.of(frames, 0.0)!!.points.size)
+    fun goesOnAfterAShortHoleAndStopsAtALongOne() {
+        val start = listOf(frame(0.0, 100.0, 205.0), frame(33.0, 120.0, 180.0), frame(67.0, null, null), frame(100.0, 160.0, 150.0))
+        assertEquals(3, BallPath.of(start, 0.0)!!.points.size)
+        assertEquals(3, BallPath.of(start + frame(500.0, 300.0, 100.0), 0.0)!!.points.size)
+    }
+
+    @Test
+    fun aShotFromTheRightIsDrawnTheSameWay() {
+        val fromRight = listOf(frame(0.0, 940.0, 205.0), frame(200.0, 740.0, 100.0), frame(400.0, 640.0, 60.0))
+        val path = BallPath.of(fromRight, 0.0)!!
+        assertEquals(4.2, path.rimX, 1e-9)
+        for ((want, point) in listOf(0.0, 2.0, 3.0).zip(path.points)) assertEquals(want, point.x, 1e-9)
+        assertEquals(3, path.points.size)
     }
 
     @Test
     fun leavesOutTheBallOnTheFloorAfterTheShot() {
-        val frames = listOf(frame(0.0, 100.0, 205.0), frame(500.0, 300.0, 100.0), frame(1000.0, 520.0, 300.0))
+        val frames = listOf(frame(0.0, 100.0, 205.0), frame(200.0, 300.0, 100.0), frame(400.0, 520.0, 300.0))
         assertEquals(2, BallPath.of(frames, 0.0)!!.points.size)
     }
 

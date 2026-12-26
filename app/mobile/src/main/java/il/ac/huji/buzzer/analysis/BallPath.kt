@@ -21,24 +21,33 @@ data class BallPath(val points: List<BallPoint>, val rimX: Double) {
         const val RIM_HEIGHT_M = 3.05
         private const val LOWEST_M = 1.5
         private const val LONGEST_MS = 2_500.0
+        /** The video analysis can miss the ball for a few frames. After a longer hole it is not the same path. */
+        private const val LONGEST_HOLE_MS = 300.0
 
         /**
          * The rim is 3.05 m above the floor, so the distance in pixels between them gives metres per pixel.
-         * The same scale as in analysis/shots_from_session.py. x is 0 at the release.
+         * The same scale as in analysis/court.py without marked points. x is 0 at the release and grows towards
+         * the rim, whichever side the player shoots from.
          */
         fun of(frames: List<BallFrame>, releaseMs: Double): BallPath? {
-            val shot = frames.filter { it.tMs >= releaseMs - 1 && it.tMs <= releaseMs + LONGEST_MS }
-                .takeWhile { it.ballX != null && it.ballY != null }
-            val first = shot.firstOrNull() ?: return null
+            val seen = frames.filter {
+                it.tMs >= releaseMs - 1 && it.tMs <= releaseMs + LONGEST_MS && it.ballX != null && it.ballY != null
+            }
+            val first = seen.firstOrNull() ?: return null
+            if (first.tMs > releaseMs + LONGEST_HOLE_MS) return null
+            val hole = seen.zipWithNext().indexOfFirst { (a, b) -> b.tMs - a.tMs > LONGEST_HOLE_MS }
+            val shot = if (hole >= 0) seen.take(hole + 1) else seen
             val pixels = shot.map { it.floorY - it.rimY }.average()
             if (pixels <= 0) return null
             val scale = RIM_HEIGHT_M / pixels
             val x0 = first.ballX ?: return null
-            val points = shot.map { BallPoint(it.tMs, (it.ballX!! - x0) * scale, (it.floorY - it.ballY!!) * scale) }
+            val rim = shot.map { it.rimX }.average() - x0
+            val side = if (rim < 0) -1 else 1
+            val points = shot.map { BallPoint(it.tMs, (it.ballX!! - x0) * side * scale, (it.floorY - it.ballY!!) * scale) }
             val fallen = points.indexOfFirst { it.x > 1 && it.y < LOWEST_M }
             return BallPath(
                 points = if (fallen > 0) points.take(fallen) else points,
-                rimX = (shot.map { it.rimX }.average() - x0) * scale,
+                rimX = rim * side * scale,
             )
         }
     }

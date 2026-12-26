@@ -37,9 +37,10 @@ data class SessionSummary(
 )
 
 /**
- * Runs one recording session: video and hand sensor together, then writes the files named as in
+ * Runs one recording session: video and sleeve together, then writes the files named as in
  * data/README.md into one folder:
- * `<base>_video.mp4`, `<base>_frametimes.csv`, `<base>_hand.csv`, `<base>_meta.json`.
+ * `<base>_video.mp4`, `<base>_frametimes.csv`, `<base>_hand.csv`, `<base>_meta.json`, and with the full
+ * sleeve of stage 2 also `<base>_forearm.csv` and `<base>_upper.csv`.
  *
  * If the sleeve is not connected, only the video is recorded, and the summary says so.
  */
@@ -57,6 +58,8 @@ class SessionController(
         val form: SessionForm,
         val startedAt: Instant,
         val sensor: SensorRecording?,
+        /** The forearm and the upper arm. They stay empty with the sleeve of stage 1. */
+        val others: List<SensorRecording>,
         /** Drops of the link counted by the connection when the session started. */
         val dropsAtStart: Int,
     )
@@ -78,16 +81,19 @@ class SessionController(
 
         val connected = sleeve.state.value.link == Link.CONNECTED
         val sensor = if (connected) SensorRecording(SensorPoint.HAND) else null
+        val others = if (connected) listOf(SensorRecording(SensorPoint.FOREARM), SensorRecording(SensorPoint.UPPER_ARM)) else emptyList()
         if (sensor != null) {
             sleeve.listener = object : SleeveListener {
-                override fun onPacket(packet: SensorPacket, phoneMs: Double) = sensor.addPacket(packet)
+                private val all = others + sensor
+                override fun onPacket(packet: SensorPacket, phoneMs: Double) = all.forEach { it.addPacket(packet) }
                 override fun onPing(phoneSendMs: Double, phoneReceiveMs: Double, boardUsRaw: Long) =
-                    sensor.addPing(phoneSendMs, phoneReceiveMs, boardUsRaw)
+                    all.forEach { it.addPing(phoneSendMs, phoneReceiveMs, boardUsRaw) }
             }
             sleeve.startStreaming(form.sensorRateHz)
         }
         val run = Active(
-            name, folder, form, Instant.now().truncatedTo(ChronoUnit.SECONDS), sensor, sleeve.state.value.drops,
+            name, folder, form, Instant.now().truncatedTo(ChronoUnit.SECONDS), sensor, others,
+            sleeve.state.value.drops,
         )
         active = run
 
@@ -133,6 +139,8 @@ class SessionController(
             warnings.add("The sleeve was not connected. Only the video was recorded.")
         }
 
+        result.timeWarning?.let { warnings.add(it) }
+
         var mapping: il.ac.huji.buzzer.sync.ClockMapping? = null
         if (sensor != null) {
             if (sensor.sampleCount == 0) {
@@ -145,6 +153,14 @@ class SessionController(
                     warnings.add("No time ping reply arrived, so the sensor times cannot be put on the phone clock. hand.csv was not written.")
                 }
             }
+        }
+
+        val points = mutableListOf<String>()
+        if (mapping != null) points.add("hand")
+        for (other in run.others.filter { it.sampleCount > 0 }) {
+            val kind = if (other.point == SensorPoint.FOREARM) "forearm" else "upper"
+            val file = File(run.folder, run.name.file(kind, "csv"))
+            if (file.bufferedWriter().use { other.writeCsv(it) } != null) points.add(kind) else file.delete()
         }
 
         val stats = sleeve.state.value
@@ -166,9 +182,11 @@ class SessionController(
             matchedFrames = result.matchedFrames,
             measuredFps = result.measuredFps,
             frameGaps = result.longGaps,
+            firstFrameSure = result.startSure,
             sleeveAddress = if (sensor != null) stats.address else null,
             sensorRateHz = if (sensor != null) run.form.sensorRateHz else null,
             sensorSamples = sensor?.sampleCount ?: 0,
+            sensorPoints = points,
             packetsReceived = if (sensor != null) stats.received else 0,
             packetsLost = if (sensor != null) stats.lost else 0,
             sleeveDisconnects = drops,

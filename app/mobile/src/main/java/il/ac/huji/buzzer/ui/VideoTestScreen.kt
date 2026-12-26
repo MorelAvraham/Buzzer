@@ -149,6 +149,7 @@ fun VideoTestScreen(onBack: () -> Unit) {
             )
         } else {
             r.error?.let { Notice(it, if (r.videoFrames > 0) Tone.WARN else Tone.BAD) }
+            r.timeWarning?.let { Notice(it, Tone.WARN) }
             if (r.videoFrames > 0) {
                 Panel {
                     PanelTitle("Result")

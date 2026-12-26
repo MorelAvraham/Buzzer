@@ -2,6 +2,7 @@ package il.ac.huji.buzzer.ble
 
 /**
  * Counts received and lost packets from the `seq` counter, which wraps at 65536.
+ * Every sensor point counts its own packets.
  *
  * A jump forward of up to half the counter range counts as lost packets.
  * A larger jump means a repeated or late packet, which is counted separately.
@@ -16,12 +17,12 @@ class PacketStats {
     var samples: Long = 0
         private set
 
-    private var lastSeq: Int? = null
+    private val lastSeq = HashMap<SensorPoint, Int>()
 
     fun add(packet: SensorPacket) {
         received++
         samples += packet.samples.size
-        val last = lastSeq
+        val last = lastSeq[packet.point]
         if (last != null) {
             val step = (packet.seq - last) and 0xFFFF
             when {
@@ -32,7 +33,7 @@ class PacketStats {
                 else -> lost += step - 1
             }
         }
-        lastSeq = packet.seq
+        lastSeq[packet.point] = packet.seq
     }
 
     /** Lost packets as a share of all packets that should have arrived, 0 to 1. */
@@ -44,7 +45,7 @@ class PacketStats {
      * taken as it is and not compared with the last one. What was lost in between is not known.
      */
     fun gap() {
-        lastSeq = null
+        lastSeq.clear()
     }
 
     fun reset() {
@@ -52,6 +53,6 @@ class PacketStats {
         lost = 0
         outOfOrder = 0
         samples = 0
-        lastSeq = null
+        lastSeq.clear()
     }
 }

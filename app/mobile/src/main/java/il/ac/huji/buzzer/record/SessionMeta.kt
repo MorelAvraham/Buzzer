@@ -25,6 +25,8 @@ data class SessionMeta(
     val matchedFrames: Int,
     val measuredFps: Double? = null,
     val frameGaps: Int = 0,
+    /** False if all frame times could be off by one frame. */
+    val firstFrameSure: Boolean = true,
     // Sleeve
     val sleeveAddress: String?,
     val sensorRateHz: Int?,
@@ -39,6 +41,8 @@ data class SessionMeta(
     val sleeveVersion: String? = null,
     /** How often the link to the sleeve dropped during the session. Null if the sleeve was not recorded. */
     val sleeveDisconnects: Int? = null,
+    /** The sensor files that were written: hand, forearm, upper. */
+    val sensorPoints: List<String> = emptyList(),
 ) {
     fun toJson(): String {
         val fields = listOf(
@@ -59,11 +63,13 @@ data class SessionMeta(
             "matched_frames" to matchedFrames,
             "measured_fps" to measuredFps,
             "frame_gaps" to frameGaps,
+            "first_frame_sure" to firstFrameSure,
             "sleeve_address" to sleeveAddress,
             "firmware_version" to firmwareVersion,
             "sleeve_version" to sleeveVersion,
             "sensor_rate_hz" to sensorRateHz,
             "sensor_samples" to sensorSamples,
+            "sensor_points" to sensorPoints,
             "packets_received" to packetsReceived,
             "packets_lost" to packetsLost,
             "sleeve_disconnects" to sleeveDisconnects,
@@ -78,6 +84,7 @@ data class SessionMeta(
     private fun value(v: Any?): String = when (v) {
         null -> "null"
         is String -> quote(v)
+        is List<*> -> v.joinToString(", ", "[", "]") { value(it) }
         is Double -> if (v.isFinite()) String.format(Locale.ROOT, "%.6f", v) else "null"
         else -> v.toString()
     }

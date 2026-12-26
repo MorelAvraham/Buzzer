@@ -56,7 +56,7 @@ Colours are in `ui/theme/Theme.kt`, type in `ui/theme/Type.kt`, the building blo
 | `sync` | Board clock unwrap and the board time to phone time mapping | 1 |
 | `camera` | CameraX video with a time for every frame, camera info | 1 |
 | `analysis` | Reads `hand.csv`, `shots.csv` and `frames.csv`, finds wrist snaps, averages the made shots, turns pixels into the ball path in metres | 1 |
-| `record` | Session names, `hand.csv`, `meta.json`, and the session that ties video and sensor together | 1 |
+| `record` | Session names, `hand.csv`, with the full sleeve also `forearm.csv` and `upper.csv`, `meta.json`, and the session that ties video and sensor together | 1 |
 | `ui` | The screens, the design and the graphs | 1 |
 | `shots`, `replay` | Finding shots and the ball on the phone with LiteRT, and replay | 2, not started |
 
@@ -72,6 +72,8 @@ Colours are in `ui/theme/Theme.kt`, type in `ui/theme/Type.kt`, the building blo
   20261201_P01_S01_video.mp4
   20261201_P01_S01_frametimes.csv
   20261201_P01_S01_hand.csv
+  20261201_P01_S01_forearm.csv    only with the full sleeve
+  20261201_P01_S01_upper.csv      only with the full sleeve
   20261201_P01_S01_meta.json
 ```
 
@@ -190,13 +192,21 @@ On Windows, use `gradlew.bat` instead of `./gradlew`.
 
 On a Linux machine without a phone or an emulator, with JDK 21 and Android SDK platform 37:
 
-- `./gradlew testDebugUnitTest lintDebug assembleDebug` passes: 178 tests, 0 failures, lint with 0 errors.
-- The tests cover the packet decoder (with a packet written byte by byte), lost packets, the clock mapping (with a simulated clock that runs 100 ppm fast), the CSV files, the matching of video frames to camera reports (with dropped frames), session names, `meta.json`, the live graph (with lost packets and a clock that starts again), wrist snaps, the average of the made shots, the ball path, importing results, that each screen opens, and that the sample is marked as made up.
+- `./gradlew testDebugUnitTest lintDebug assembleDebug` passes: 189 tests, 0 failures, lint with 0 errors.
+- The tests cover the packet decoder (with a packet written byte by byte), lost packets, the clock mapping (with a simulated clock that runs 100 ppm fast), the CSV files, the matching of video frames to camera reports (with dropped frames, a changing exposure and 10 minutes at 120 frames per second), a phone in Hebrew, session names, `meta.json`, the live graph (with lost packets and a clock that starts again), wrist snaps, the average of the made shots, the ball path, importing results, that each screen opens, and that the sample is marked as made up.
 - The recording screen is tested with a stand-in for the camera (`NoCamera.kt`): turning the phone during a recording, a new recording after a saved one, a camera that fails, leaving the app during a recording, and Android building the screen again.
 - The sleeve link is tested with Robolectric's stand-in for Bluetooth (`ble/SleeveLinkTest.kt`): connecting again after a drop, giving up, a try that takes too long, Bluetooth turned off and on, a search that finds nothing.
 - The screens were drawn on the computer, dark, light and on their side, with simulated Bluetooth packets and without a camera, and looked at.
 
-Not checked: anything on a real phone, with a real camera or with a real sleeve. The stand-ins show that the app's own logic is right. They do not show how CameraX and Android Bluetooth behave on a device. Check on a phone first:
+First run on a phone, 26 December 2026, with the version before this one, on a Samsung Galaxy SM-F966U1 with Android 17 in Hebrew:
+
+- **Camera check** showed a camera clock of type `REALTIME`. The back cameras 0 and 2 and the front cameras 1 and 3 offer 120 frames per second.
+- **Video test** at 30 frames per second measured 30.0, with 676 frames and none dropped. Only 287 of the 676 frames got a time from the camera.
+- The screens were mirrored, because the phone is in Hebrew.
+
+Both problems are fixed in this version. The frame times now start from the moment the recording stopped: the last frame of the file is the last one the camera took before that. When this does not settle it, `first_frame_sure` in `meta.json` is false and the app says so. The app now runs from left to right on every phone, like its English text. The tests repeat both problems (`camera/FrameTimesTest.kt`, `HebrewPhoneTest.kt`). **The fixes have not run on a phone yet.** Run the video test again and expect a time for every frame.
+
+Not checked: recording a session on a phone, 60 and 120 frames per second, turning the phone, Bluetooth between two phones and a real sleeve. The stand-ins show that the app's own logic is right. They do not show how CameraX and Android Bluetooth behave on a device. Check on a phone first:
 
 - Turn the phone during a recording, with auto-rotate on and off, and check that the picture stays and the video file has the right direction.
 - Record, save, press **Record again** and check that the camera picture comes back.
