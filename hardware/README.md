@@ -2,7 +2,7 @@
 
 The sensor sleeve: one compression sleeve on the shooting arm with three sensor points (upper arm, forearm, back of the hand). Each point has an IMU (ST LSM6DSV16X) and a coin vibration motor. One board on the sleeve (Seeed XIAO ESP32S3 and a battery) reads the three IMUs through thin cables.
 
-Status: no parts bought yet. No circuit drawn yet. KiCad files come later.
+Status (26 December 2026): the boards, sensors, motors, cables, diodes and transistors have arrived. The batteries are ordered and have not arrived. The compression sleeve, the tripod and tape still have to be bought. No circuit is drawn yet, and KiCad files come later. The wiring for both stages is in [firmware/README.md](../firmware/README.md).
 
 ## Parts and cost
 
@@ -28,9 +28,9 @@ Not in the list yet: a small transistor and a diode for each motor, and connecto
 
 ## Points to check
 
-- **Three IMUs on one board.** The LSM6DSV16X has only two I2C addresses. Use two I2C buses or SPI. See [firmware/README.md](../firmware/README.md).
+- **Three IMUs on one board.** The firmware uses two I2C buses, and the address jumper of the forearm sensor has to be changed. The wiring table is in [firmware/README.md](../firmware/README.md#wiring-for-stage-2).
 - **Motor current.** A coin motor needs more current than an ESP32 pin can give. Drive each one with a transistor, and put a diode across the motor.
-- **Pins.** The XIAO ESP32S3 has a small number of pins. Count the pins for three sensors and three motors before choosing I2C or SPI.
+- **Pins.** Four pins for the sensors and three for the motors. D2, D6, D7 and D8 stay free.
 - **Cables.** The cables must survive many shots. U4 tests this.
 
 ## Folder plan
