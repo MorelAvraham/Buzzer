@@ -131,6 +131,23 @@ class SleeveLinkTest {
     }
 
     @Test
+    fun aRecordingKeepsTryingAfterTheUsualLimit() {
+        c.sessionHold = true
+        c.connect(address)
+        c.linkReady()
+        c.startStreaming(240)
+        repeat(SleeveConnection.MAX_RETRIES + 2) {
+            c.linkLost(null, 8)
+            assertEquals(Link.CONNECTING, s.link)
+            idle(c.let { SleeveConnection.retryDelayMs(s.attempt.coerceAtLeast(1)) })
+        }
+        assertEquals(Link.CONNECTING, s.link)
+        c.linkReady()
+        assertEquals(Link.CONNECTED, s.link)
+        assertTrue(s.streaming)
+    }
+
+    @Test
     fun disconnectingOnPurposeIsFinal() {
         c.connect(address)
         c.linkReady()
@@ -214,6 +231,17 @@ class SleeveLinkTest {
     }
 
     @Test
+    fun aSearchIgnoresDevicesThatAreNotTheSleeve() {
+        c.startScan()
+        val other = "02:00:00:00:00:99"
+        shadowOf(adapter.getRemoteDevice(other)).setName("Headphones")
+        shadowOf(adapter.bluetoothLeScanner).scanCallbacks.single()
+            .onScanResult(ScanSettings.CALLBACK_TYPE_ALL_MATCHES, ScanResult(adapter.getRemoteDevice(other), null, -40, 0L))
+        idle()
+        assertEquals(emptyList<FoundDevice>(), s.devices)
+    }
+
+    @Test
     fun aSearchThatFindsNothingSaysSo() {
         c.startScan()
         assertEquals(Link.SCANNING, s.link)
@@ -231,13 +259,14 @@ class SleeveLinkTest {
     fun whatWasFoundStaysAfterTheSearch() {
         c.startScan()
         val callback = shadowOf(adapter.bluetoothLeScanner).scanCallbacks.single()
+        shadowOf(adapter.getRemoteDevice(address)).setName("Buzzer sleeve")
         val found = ScanResult(adapter.getRemoteDevice(address), null, -58, 0L)
         callback.onScanResult(ScanSettings.CALLBACK_TYPE_ALL_MATCHES, found)
         callback.onScanResult(ScanSettings.CALLBACK_TYPE_ALL_MATCHES, found)
         idle(SleeveConnection.SCAN_MS)
         assertEquals(Link.IDLE, s.link)
         assertFalse(s.scanEmpty)
-        assertEquals(listOf(FoundDevice(address, null, -58)), s.devices)
+        assertEquals(listOf(FoundDevice(address, "Buzzer sleeve", -58)), s.devices)
     }
 
     @Test

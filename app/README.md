@@ -74,8 +74,8 @@ Colours are in `ui/theme/Theme.kt`, type in `ui/theme/Type.kt`, the building blo
 ## One session on the phone
 
 1. Connect the sleeve on the **Sleeve** screen.
-2. Open **Record**, type the player code (P01, never a name), check the frame and press **Start recording**. Less used settings are under **More details**.
-3. Tap the hand sensor against the ball in front of the camera (#23), then shoot.
+2. Open **Record**, type the player code (P01, never a name), check the frame. If the sleeve is connected, wait for the clock check, then tap the hand sensor on the ball three times. **Start recording** stays off until that check passes.
+3. After the recording starts, tap the hand sensor against the ball in front of the camera once more (#23), then shoot.
 4. Press **Stop and save**. The app writes one folder, named as in [data/README.md](../data/README.md):
 
 ```
@@ -108,14 +108,27 @@ If the sleeve is not connected, only the video is recorded and the summary says 
 | The app leaves the screen during a recording (Home button, a call, the screen is locked) | Android takes the camera away, so the app stops and saves what it has. The summary says why |
 | **Record again** after a saved session | The camera is given back when the summary shows and started fresh for the next recording |
 | The camera does not start | A notice with the reason and **Try again**. Start is off until the camera is ready |
-| The sleeve disconnects | The app connects again by itself: 3 more tries, after 1, 2 and 4 seconds, each with a 12 second limit. If live data was on, it starts again. Then it gives up and says so |
-| The sleeve disconnects during a recording | The video goes on and the screen says that the app is connecting again. The summary and `meta.json` (`sleeve_disconnects`) say how often it happened, so the analysis knows about the hole in `hand.csv` |
-| No data for 2 seconds while connected | The screen says that no data is arriving |
+| The sleeve disconnects | The app connects again by itself: 3 more tries, after 1, 2 and 4 seconds, each with a 12 second limit. GATT 133 waits a little longer. If live data was on, it starts again. Then it gives up and says so |
+| The sleeve disconnects during a recording | The video goes on and the app keeps connecting again, without the usual limit of tries, so the session on the phone is kept. The summary and `meta.json` (`sleeve_disconnects`) say how often it happened, so the analysis knows about the hole in `hand.csv` |
+| No data for 2 seconds while connected | The screen says that no data is arriving, also when the first packet never came |
 | Bluetooth is turned off | The Sleeve screen says so and offers to turn it on. When it is back on, the app connects to the same sleeve again |
 | A permission was refused twice | Android no longer asks, so the button opens the app settings. The app guesses this from an answer that comes in under 0.4 seconds, see `ui/Common.kt` |
 | Android builds the screen again (the font size or the language of the phone changes) | The place in the app, the form and a saved summary stay |
 | Android closes the app in the background while it is not recording | The place in the app and the form come back. A summary that was on the screen does not, the session itself is under **Sessions** |
 | The app is killed in the middle of a recording | Not handled. The MP4 file of that session is likely broken, and the sensor data is lost, because `hand.csv` is written at the end |
+
+## Real board: clock check and tap test
+
+Use this when a flashed ESP32-S3 sleeve is on the table. The numbers below are targets or estimates, not measured results.
+
+1. Flash the firmware, power the board, and wait for the slow blink.
+2. On the phone, open **Sleeve**, allow Nearby devices, press **Find the sleeve**, and connect to **Buzzer sleeve**. The scan accepts the Buzzer service UUID or that name.
+3. Open **Record**. The clock check needs about 5 seconds of pings. If it fails, read the reason (too few pings, long round trip, residual, drift), move the phone closer, and press **Check the clocks again**.
+4. When the clock check passes, tap the hand sensor on the ball three times. The screen counts the taps from the accelerometer.
+5. Press **Start recording**, tap once more in front of the camera, then stop and save.
+6. Copy the session to a laptop and run `python answers.py tap SESSION --frames ...` as in the test protocols, to compare the tap in the video with the spike in `hand.csv`.
+
+If the link drops during the recording, leave the board on: the app keeps connecting again and the video continues.
 
 ## Test with two phones, before the sleeve exists
 
@@ -137,7 +150,7 @@ Everything is written on the phone clock, `SystemClock.elapsedRealtimeNanos()`, 
 
 - **Video frames.** A Camera2 capture callback reports the sensor time stamp of every frame. After the recording, the frame times in the MP4 file are matched to those reports, so `frametimes.csv` has one row per video frame even if the encoder drops frames. If the camera timestamp source is `REALTIME`, the time stamps are already on the phone clock. If it is `UNKNOWN`, the offset is estimated and can be late by a few ms. Code: `camera/FrameTimes.kt`.
 - **Sensor samples.** The sleeve sends its board time with each packet. The phone sends a time ping every second. At the end of the session the app fits a straight line from board time to phone time through the best ping of each 5 s window. Code: `sync/ClockSync.kt`.
-- **Check.** Tap the hand sensor against the ball in front of the camera at the start of each recording. The tap is visible in the video and in the sensor data, so it shows if the two clocks match (#23).
+- **Check.** Before a recording with the sleeve, the app waits for at least 5 time pings (an estimate), fits board time to phone time, and refuses the start if the residual, the round trip or the clock drift is outside the limits in `sync/ClockFitCheck.kt` (also estimates). Then it asks for three taps of the hand sensor on the ball and counts the spikes in the accelerometer. After the recording starts, tap again in front of the camera. The tap is visible in the video and in the sensor data, so it shows if the two clocks match (#23).
 
 ## Project settings
 

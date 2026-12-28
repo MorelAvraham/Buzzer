@@ -12,7 +12,6 @@ import android.bluetooth.BluetoothManager
 import android.bluetooth.BluetoothProfile
 import android.bluetooth.BluetoothStatusCodes
 import android.bluetooth.le.ScanCallback
-import android.bluetooth.le.ScanFilter
 import android.bluetooth.le.ScanResult
 import android.bluetooth.le.ScanSettings
 import android.content.BroadcastReceiver
@@ -24,9 +23,10 @@ import android.location.LocationManager
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
-import android.os.ParcelUuid
 import android.os.SystemClock
 import androidx.core.content.ContextCompat
+import il.ac.huji.buzzer.sync.BoardClockUnwrapper
+import il.ac.huji.buzzer.sync.Ping
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -60,6 +60,8 @@ data class SleeveState(
     val scanEmpty: Boolean = false,
     /** Phone time of the newest packet, to notice when the data stops. */
     val lastPacketMs: Double? = null,
+    /** Phone time when streaming was last asked for, so a stream that never starts is noticed. */
+    val streamingSinceMs: Double? = null,
 )
 
 /** Gets every decoded packet and every ping, for example to record them. */
@@ -91,10 +93,17 @@ class SleeveConnection(context: Context) {
     private val rate = RateMeter()
     private val trace = LiveTrace()
     private val pendingPings = HashMap<Long, Double>()
+    private val pingClock = BoardClockUnwrapper()
+    private val collectedPings = ArrayList<Ping>()
+    private val retryPolicy = ReconnectPolicy(maxRetries = MAX_RETRIES)
     private var badPackets = 0L
 
     @Volatile
     private var gatt: BluetoothGatt? = null
+
+    /** A GATT client that was disconnected and is waiting to be closed. Closing too early causes GATT 133. */
+    @Volatile
+    private var closing: BluetoothGatt? = null
 
     // The three below are only used on the main thread.
     /** The sleeve the person asked for. Null after [disconnect], so a link that drops then stays closed. */
@@ -102,6 +111,12 @@ class SleeveConnection(context: Context) {
     private var retries = 0
     /** The rate to start again after a reconnect. Null when no data was asked for. */
     private var streamingHz: Int? = null
+    /**
+     * True while a recording is running. The link is then opened again without the usual limit,
+     * and the session on the phone is kept.
+     */
+    @Volatile
+    var sessionHold: Boolean = false
 
     private val _state = MutableStateFlow(SleeveState())
     val state: StateFlow<SleeveState> = _state.asStateFlow()
@@ -149,6 +164,8 @@ class SleeveConnection(context: Context) {
         // The system has closed the link already. Only our side is left to tidy up.
         runCatching { gatt?.close() }
         gatt = null
+        runCatching { closing?.close() }
+        closing = null
         _state.update {
             val was = it.link
             it.copy(
@@ -174,7 +191,11 @@ class SleeveConnection(context: Context) {
 
     private val scanCallback = object : ScanCallback() {
         override fun onScanResult(callbackType: Int, result: ScanResult) {
-            val found = FoundDevice(result.device.address, result.scanRecord?.deviceName, result.rssi)
+            val record = result.scanRecord
+            val name = record?.deviceName ?: result.device.name
+            val uuids = record?.serviceUuids?.map { it.uuid }
+            if (!ScanMatch.matches(name, uuids)) return
+            val found = FoundDevice(result.device.address, name, result.rssi)
             _state.update { s ->
                 s.copy(devices = (s.devices.filter { it.address != found.address } + found).sortedByDescending { it.rssi })
             }
@@ -197,10 +218,11 @@ class SleeveConnection(context: Context) {
             return
         }
         _state.update { it.copy(link = Link.SCANNING, devices = emptyList(), scanEmpty = false, message = null) }
-        val filter = ScanFilter.Builder().setServiceUuid(ParcelUuid(BuzzerGatt.SERVICE)).build()
+        // No hardware filter: some phones drop the service UUID from the first advertisement,
+        // and the name arrives only in the scan response. [ScanMatch] keeps the Buzzer boards.
         val settings = ScanSettings.Builder().setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY).build()
         try {
-            scanner.startScan(listOf(filter), settings, scanCallback)
+            scanner.startScan(emptyList(), settings, scanCallback)
         } catch (e: Exception) {
             _state.update { it.copy(link = Link.IDLE, message = "The search could not start: ${e.message ?: e.javaClass.simpleName}") }
             return
@@ -247,10 +269,14 @@ class SleeveConnection(context: Context) {
             if (again) {
                 // The packet counter of the sleeve may start again, so the next packet is not compared with the last one.
                 stats.gap()
+                pingClock.reset()
+                collectedPings.clear()
             } else {
                 stats.reset()
                 trace.reset()
                 badPackets = 0
+                pingClock.reset()
+                collectedPings.clear()
             }
             rate.reset()
             pendingPings.clear()
@@ -263,6 +289,7 @@ class SleeveConnection(context: Context) {
             )
         }
         gatt = try {
+            // autoConnect false: a court test wants a fast first try, then our own backoff.
             device.connectGatt(app, false, gattCallback, BluetoothDevice.TRANSPORT_LE)
         } catch (e: Exception) {
             null
@@ -288,16 +315,31 @@ class SleeveConnection(context: Context) {
         main.removeCallbacks(pingTask)
         main.removeCallbacksAndMessages(CONNECT_TOKEN)
         main.removeCallbacksAndMessages(RETRY_TOKEN)
+        main.removeCallbacksAndMessages(CLOSE_TOKEN)
     }
 
     private fun closeGatt() {
         synchronized(lock) { queue.clear() }
         val g = gatt ?: return
         gatt = null
+        closing = g
         if (hasPermissions(app)) {
             runCatching { g.disconnect() }
-            runCatching { g.close() }
+            // Close after the disconnect callback, or after a short wait if it never comes.
+            main.postDelayed({ finishClose(g) }, CLOSE_TOKEN, CLOSE_WAIT_MS)
+        } else {
+            finishClose(g)
         }
+    }
+
+    private fun finishClose(g: BluetoothGatt) {
+        if (closing !== g && gatt !== g) {
+            runCatching { g.close() }
+            return
+        }
+        if (closing === g) closing = null
+        main.removeCallbacksAndMessages(CLOSE_TOKEN)
+        runCatching { g.close() }
     }
 
     /**
@@ -323,7 +365,7 @@ class SleeveConnection(context: Context) {
             _state.update { it.copy(link = Link.DISCONNECTED, streaming = false, attempt = 0, drops = drops) }
             return
         }
-        if (retries >= MAX_RETRIES) {
+        if (!retryPolicy.shouldRetry(retries, sessionHold)) {
             wanted = null
             _state.update {
                 it.copy(
@@ -337,10 +379,10 @@ class SleeveConnection(context: Context) {
         _state.update {
             it.copy(
                 link = Link.CONNECTING, streaming = false, attempt = retries, drops = drops,
-                message = if (wasConnected) "${disconnectText(status)} Connecting again." else it.message,
+                message = if (wasConnected || sessionHold) "${disconnectText(status)} Connecting again." else it.message,
             )
         }
-        main.postDelayed({ open(address, again = true) }, RETRY_TOKEN, retryDelayMs(retries))
+        main.postDelayed({ open(address, again = true) }, RETRY_TOKEN, retryPolicy.delayMs(retries, status))
     }
 
     /** The link is fully set up. Internal so tests can call it. */
@@ -353,7 +395,7 @@ class SleeveConnection(context: Context) {
         // After a drop, go on sending what the person or the recording had asked for.
         streamingHz?.let { hz ->
             write("start streaming", BuzzerGatt.startStreaming(hz))
-            _state.update { it.copy(streaming = true) }
+            _state.update { it.copy(streaming = true, streamingSinceMs = phoneNowMs(), lastPacketMs = null) }
         }
     }
 
@@ -375,13 +417,21 @@ class SleeveConnection(context: Context) {
         synchronized(lock) { trace.reset() }
         _live.value = LiveSignal()
         write("start streaming", BuzzerGatt.startStreaming(rateHz))
-        _state.update { it.copy(streaming = true, lastPacketMs = null) }
+        _state.update { it.copy(streaming = true, lastPacketMs = null, streamingSinceMs = phoneNowMs()) }
     }
 
     fun stopStreaming() {
         streamingHz = null
         if (_state.value.link == Link.CONNECTED) write("stop streaming", BuzzerGatt.stopStreaming())
-        _state.update { it.copy(streaming = false) }
+        _state.update { it.copy(streaming = false, streamingSinceMs = null) }
+    }
+
+    /** Pings collected since this sleeve was connected. Used by the clock check before a recording. */
+    fun snapshotPings(): List<Ping> = synchronized(lock) { collectedPings.toList() }
+
+    fun clearPings() = synchronized(lock) {
+        collectedPings.clear()
+        pingClock.reset()
     }
 
     fun vibrate(point: SensorPoint, durationMs: Int, strength: Int) =
@@ -456,6 +506,11 @@ class SleeveConnection(context: Context) {
 
     private val gattCallback = object : BluetoothGattCallback() {
         override fun onConnectionStateChange(g: BluetoothGatt, status: Int, newState: Int) {
+            if (g == closing || (gatt != null && g != gatt && g != closing)) {
+                if (newState == BluetoothProfile.STATE_DISCONNECTED) main.post { finishClose(g) }
+                else runCatching { g.close() }
+                return
+            }
             if (newState == BluetoothProfile.STATE_CONNECTED && status == BluetoothGatt.GATT_SUCCESS) {
                 enqueue("request MTU") { g.requestMtu(BuzzerGatt.MTU) }
                 enqueue("discover services") { g.discoverServices() }
@@ -559,6 +614,10 @@ class SleeveConnection(context: Context) {
         val reply = TimePing.decodeReply(value) ?: return
         val sent = synchronized(lock) { pendingPings.remove(reply.phoneMsEcho) } ?: return
         listener?.onPing(sent, now, reply.boardUs)
+        synchronized(lock) {
+            collectedPings.add(Ping(sent, now, pingClock.unwrap(reply.boardUs)))
+            if (collectedPings.size > MAX_STORED_PINGS) collectedPings.removeAt(0)
+        }
         _state.update { it.copy(lastRoundTripMs = now - sent) }
     }
 
@@ -585,7 +644,7 @@ class SleeveConnection(context: Context) {
         const val MAX_RETRIES = 3
 
         /** Data that stops for longer than this is shown as a problem, even if the link is still up. */
-        const val SILENT_AFTER_MS = 2_000.0
+        const val SILENT_AFTER_MS = StreamWatch.SILENT_AFTER_MS
 
         /** Our own code for a try that took too long. Android uses positive numbers. */
         const val CONNECT_TIMED_OUT = -1
@@ -596,9 +655,16 @@ class SleeveConnection(context: Context) {
         private val SCAN_TOKEN = Any()
         private val CONNECT_TOKEN = Any()
         private val RETRY_TOKEN = Any()
+        private val CLOSE_TOKEN = Any()
+
+        /** How long to wait for the disconnect callback before closing the GATT client. */
+        const val CLOSE_WAIT_MS = 800L
+
+        /** Pings kept for the clock check. One per second, so this is several minutes. */
+        const val MAX_STORED_PINGS = 600
 
         /** Wait before try [retry] (1, 2, 3): 1, 2 and 4 seconds. A phone needs a moment after a failed try. */
-        fun retryDelayMs(retry: Int): Long = 1_000L shl (retry - 1).coerceIn(0, 4)
+        fun retryDelayMs(retry: Int): Long = ReconnectPolicy().delayMs(retry)
 
         /** Why the link ended, in words. The numbers are Android's Bluetooth status codes. */
         fun disconnectText(status: Int): String = when (status) {

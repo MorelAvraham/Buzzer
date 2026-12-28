@@ -48,11 +48,13 @@ class SmallRulesTest {
 
     @Test
     fun dataThatStopsIsNoticed() {
-        val live = idle.copy(link = Link.CONNECTED, streaming = true, lastPacketMs = 10_000.0, received = 50)
+        val live = idle.copy(link = Link.CONNECTED, streaming = true, lastPacketMs = 10_000.0, streamingSinceMs = 9_000.0, received = 50)
         assertFalse(dataIsSilent(live, 10_000.0 + SleeveConnection.SILENT_AFTER_MS))
         assertTrue(dataIsSilent(live, 10_001.0 + SleeveConnection.SILENT_AFTER_MS))
-        // Not before the first packet, not when nothing was asked for, and not without a link.
-        assertFalse(dataIsSilent(live.copy(lastPacketMs = null), 99_000.0))
+        // A stream that never produced a packet is also a stall, once the wait has passed.
+        val waiting = live.copy(lastPacketMs = null, streamingSinceMs = 10_000.0, received = 0)
+        assertFalse(dataIsSilent(waiting, 10_000.0 + SleeveConnection.SILENT_AFTER_MS))
+        assertTrue(dataIsSilent(waiting, 10_001.0 + SleeveConnection.SILENT_AFTER_MS))
         assertFalse(dataIsSilent(live.copy(streaming = false), 99_000.0))
         assertFalse(dataIsSilent(live.copy(link = Link.CONNECTING), 99_000.0))
         assertEquals(Tone.BAD, linkQuality(live, silent = true).second)
@@ -77,6 +79,7 @@ class SmallRulesTest {
         assertTrue(startBlocker(playerOk = true, camera = CameraState.FAILED, enoughSpace = true)!!.startsWith("The camera did not start"))
         assertTrue(startBlocker(playerOk = false, camera = CameraState.READY, enoughSpace = false)!!.startsWith("Not enough free space"))
         assertEquals("Add a player code to start.", startBlocker(playerOk = false, camera = CameraState.READY, enoughSpace = true))
+        assertEquals("Finish the clock check and the tap test first.", startBlocker(playerOk = true, camera = CameraState.READY, enoughSpace = true, clockReady = false))
         assertNull(startBlocker(playerOk = true, camera = CameraState.READY, enoughSpace = true))
     }
 
