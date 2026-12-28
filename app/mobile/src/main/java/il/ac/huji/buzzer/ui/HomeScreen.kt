@@ -101,9 +101,10 @@ fun HomeScreen(
             ) { onSession(last.name) }
         }
         OpenRow(
-            "See a sample analysis",
-            "Three made-up shots, to show what you get",
+            SampleData.HOME_TITLE,
+            SampleData.HOME_TEXT,
             Icons.Info,
+            badge = { SampleBadge() },
         ) { onSession(SessionDetails.SAMPLE) }
     }
 }

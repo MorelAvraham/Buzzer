@@ -29,7 +29,7 @@ The bar at the bottom has five places. During a recording it is hidden, so a wro
 | Tools | Camera info | Timestamp source and frame rates of each camera, copied as a table | #17 |
 | Tools | Fake sleeve | Makes a second phone act as the sleeve over Bluetooth, with made-up hand data, so the app can be tested before the sleeve exists | #18, #22, #23 |
 
-**The sample session is made up.** Home and Sessions open a sample with three shots, copied from `analysis/sample` with the output of `analysis/shots_from_session.py`. It shows what the analysis looks like. Its screens say that it is not a measurement.
+**The sample session is made up.** Home and Sessions open a sample with three shots, copied from `analysis/sample` with the output of `analysis/shots_from_session.py`. It shows what the analysis looks like. Every sample screen, and the fake sleeve, shows a **Sample data** badge. A real recording never shows that badge.
 
 **Results from the laptop.** Share a session, run the laptop analysis, then press **Add results from the laptop** on the session screen and pick `shots.csv`, and after that `frames.csv`. The app checks the columns and saves the files next to the recording.
 

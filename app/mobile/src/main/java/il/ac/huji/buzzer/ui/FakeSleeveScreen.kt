@@ -50,7 +50,7 @@ fun FakeSleeveScreen(vm: FakeSleeveViewModel, onBack: () -> Unit) {
             }
         },
     ) {
-        Notice("This phone plays the sleeve. All the data it sends is made up: a still hand with a wrist snap every 4 seconds.", Tone.WARN)
+        SampleBanner(SampleData.FAKE_SLEEVE_BANNER)
         if (!granted && permission.blocked) {
             Notice("Android no longer asks for Bluetooth. Open the app settings, choose Permissions, and allow Nearby devices.", Tone.BAD)
         }

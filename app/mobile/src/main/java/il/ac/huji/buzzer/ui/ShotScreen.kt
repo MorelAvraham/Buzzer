@@ -31,12 +31,16 @@ fun ShotScreen(session: String, number: Int, onBack: () -> Unit) {
             if (d == null) {
                 Loading()
             } else {
-                Explain("This shot is not in the results", "The results of this session have $shotCount, and this is number $number.")
-                QuietButton("Back", onBack, Modifier.fillMaxWidth(), icon = Icons.Back)
+                EmptyState(
+                    "This shot is not in the results",
+                    "The results of this session have $shotCount, and this is number $number.",
+                ) {
+                    QuietButton("Back", onBack, Modifier.fillMaxWidth(), icon = Icons.Back)
+                }
             }
             return@ScreenFrame
         }
-        if (d.isSample) Notice("Made-up data, not a real shot.", Tone.WARN)
+        if (SampleData.isSampleSession(session)) SampleBanner(SampleData.SHOT_BANNER)
 
         val path = remember(d, shot) { d.path(shot) }
         if (path != null) {
@@ -44,6 +48,8 @@ fun ShotScreen(session: String, number: Int, onBack: () -> Unit) {
                 PanelTitle("The ball")
                 ArcChart(path, shot.made, releaseHeightM = shot.releaseHeightM)
             }
+        } else {
+            EmptyState("No ball path for this shot", "Ball positions come from the laptop analysis. Add frames.csv on the session screen.")
         }
 
         val made = remember(d, shot) { MadeAverage.of(d.shots, except = shot) }

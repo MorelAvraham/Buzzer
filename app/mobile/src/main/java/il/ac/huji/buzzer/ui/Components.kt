@@ -29,6 +29,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -48,6 +49,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
@@ -211,7 +213,7 @@ private fun ButtonContent(text: String, icon: ImageVector?) {
         Icon(icon, contentDescription = null, modifier = Modifier.size(20.dp))
         Spacer(Modifier.width(10.dp))
     }
-    Text(text, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    Text(text, style = MaterialTheme.typography.labelLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
 }
 
 /** One choice out of a few. All options are visible, so nothing is hidden in a menu. */
@@ -239,7 +241,7 @@ fun <T> Choice(
                     Modifier.weight(1f).clip(RoundedCornerShape(11.dp))
                         .background(if (on) c.chalk else Color.Transparent)
                         .selectable(selected = on, enabled = enabled, role = Role.RadioButton) { onSelect(o) }
-                        .heightIn(min = 44.dp).padding(horizontal = 6.dp),
+                        .heightIn(min = 48.dp).padding(horizontal = 6.dp),
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(
@@ -369,7 +371,7 @@ fun StatusLabel(text: String, tone: Tone, modifier: Modifier = Modifier) {
         val dot = Modifier.size(10.dp).clip(CircleShape)
         Box(if (tone == Tone.QUIET) dot.border(2.dp, color, CircleShape) else dot.background(color))
         Spacer(Modifier.width(8.dp))
-        Text(text, style = MaterialTheme.typography.titleSmall, color = color, maxLines = 1)
+        Text(text, style = MaterialTheme.typography.titleSmall, color = color, maxLines = 2)
     }
 }
 
@@ -419,13 +421,22 @@ fun CheckLine(ok: Boolean, text: String, detail: String? = null, missing: Tone =
 
 /** A line that opens another screen. */
 @Composable
-fun OpenRow(title: String, text: String, icon: ImageVector, onClick: () -> Unit) {
+fun OpenRow(
+    title: String,
+    text: String,
+    icon: ImageVector,
+    badge: (@Composable () -> Unit)? = null,
+    onClick: () -> Unit,
+) {
     Panel(onClick = onClick) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Icon(icon, contentDescription = null, tint = Court.colors.chalk, modifier = Modifier.size(24.dp))
             Spacer(Modifier.width(16.dp))
-            Column(Modifier.weight(1f)) {
-                Text(title, style = MaterialTheme.typography.titleMedium, color = Court.colors.chalk)
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(title, style = MaterialTheme.typography.titleMedium, color = Court.colors.chalk, modifier = Modifier.weight(1f, fill = false))
+                    badge?.invoke()
+                }
                 Body(text)
             }
             Spacer(Modifier.width(8.dp))
@@ -434,11 +445,55 @@ fun OpenRow(title: String, text: String, icon: ImageVector, onClick: () -> Unit)
     }
 }
 
-/** Shown while files are read. It usually takes less than a blink, so it does not move. */
+/** The same words on every screen that shows made-up numbers, so they are not taken for a recording. */
+@Composable
+fun SampleBadge(modifier: Modifier = Modifier) {
+    val c = Court.colors
+    Text(
+        SampleData.BADGE,
+        style = MaterialTheme.typography.labelSmall,
+        color = c.warn,
+        modifier = modifier
+            .clip(RoundedCornerShape(8.dp))
+            .border(1.dp, c.warn, RoundedCornerShape(8.dp))
+            .padding(horizontal = 8.dp, vertical = 4.dp)
+            .semantics { contentDescription = SampleData.BADGE },
+    )
+}
+
+/** A banner at the top of a sample screen. Real recordings never show this. */
+@Composable
+fun SampleBanner(text: String, modifier: Modifier = Modifier) {
+    val c = Court.colors
+    Column(
+        modifier.fillMaxWidth().clip(ControlShape).border(1.dp, c.warn, ControlShape).padding(14.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        SampleBadge()
+        Text(text, style = MaterialTheme.typography.bodyMedium, color = c.chalk)
+    }
+}
+
+/** Shown while files are read. */
 @Composable
 fun Loading(text: String = "Reading the files") {
-    Row(Modifier.fillMaxWidth().padding(vertical = 24.dp), horizontalArrangement = Arrangement.Center) {
+    Column(
+        Modifier.fillMaxWidth().padding(vertical = 24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        CircularProgressIndicator(color = Court.colors.ball, modifier = Modifier.size(28.dp), strokeWidth = 3.dp)
         Text(text, style = MaterialTheme.typography.bodyLarge, color = Court.colors.muted)
+    }
+}
+
+/** A title and a sentence when a list or a result has nothing to show. */
+@Composable
+fun EmptyState(title: String, text: String, modifier: Modifier = Modifier, action: (@Composable () -> Unit)? = null) {
+    Panel(modifier) {
+        PanelTitle(title)
+        Body(text)
+        action?.invoke()
     }
 }
 
