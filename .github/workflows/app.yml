@@ -6,6 +6,7 @@ on:
   push:
     branches: [main]
     paths: ["app/**", ".github/workflows/app.yml"]
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -45,11 +46,18 @@ jobs:
       - name: Debug APK
         run: ./gradlew assembleDebug
 
+      - name: Check the debug APK
+        run: |
+          APK=mobile/build/outputs/apk/debug/mobile-debug.apk
+          ls -lh "$APK"
+          "$ANDROID_HOME/build-tools/37.0.0/apksigner" verify --verbose "$APK"
+          cp "$APK" mobile/build/outputs/apk/debug/buzzer-debug.apk
+
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: buzzer-debug-apk
-          path: app/mobile/build/outputs/apk/debug/mobile-debug.apk
+          path: app/mobile/build/outputs/apk/debug/buzzer-debug.apk
           if-no-files-found: error
 
       - name: Upload test and lint reports
