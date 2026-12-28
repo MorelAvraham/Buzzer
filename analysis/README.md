@@ -17,6 +17,22 @@ pip install -r requirements.txt -r ../vision/requirements.txt
 
 On Windows, activate with `.venv\Scripts\activate`. For the body points also download the pose model, see [vision/README.md](../vision/README.md).
 
+## One command: the laptop demo report
+
+```bash
+python -m buzzer.report SESSION --out out/SESSION_report --open
+```
+
+This reads the session folder from the app (`<base>_hand.csv`, `_meta.json`, marks, optional video, and in stage 2 `_forearm.csv` and `_upper.csv`). Short names such as `hand.csv` also work. A last CSV row that was cut off in a crash is dropped. Missing files give a clear error.
+
+The command writes a folder with `report.html` (summary, per-shot table, IMU plot with shot markers, clock sync) and `summary.json`. Vision runs only when a video and a marked court are both there; otherwise it is skipped. `--no-video` skips vision even then.
+
+The folder `sample/demo_session` is **sample data**, made up so the command has something to run on. It is not a recording.
+
+```bash
+python -m buzzer.report sample/demo_session --out out/demo_report
+```
+
 ## From a session to the result page
 
 Copy the session folder from the phone. Check that it is complete, best while you are still on the court:
@@ -45,6 +61,7 @@ Shots that were marked in the app count more than the video. If a shot is still 
 
 | File | What it does |
 |---|---|
+| `python -m buzzer.report` | One command from a session folder to the laptop demo report |
 | `run_session.py` | The whole way from the session folder to the page |
 | `shots_from_session.py` | One row per shot from the video and the hand sensor |
 | `court.py` | Pixels to metres, from the rim alone or from four marked points |
@@ -56,7 +73,8 @@ Shots that were marked in the app count more than the video. If a shot is still 
 | `answers.py` | The tables that answer U1, U3 to U6 and the tap test |
 | `consistency.py` | How repeatable the player is, and what differs between made and missed |
 | `report.py` | The result page |
-| `make_sample.py`, `sample/` | A small made up session, so that the scripts have something to run on |
+| `make_sample.py`, `sample/` | Small made up files, so that the scripts have something to run on |
+| `sample/demo_session/` | A made up session folder for `python -m buzzer.report`. Sample data, not a recording |
 | `tests/` | `python -m pytest` |
 
 Quick try with the sample:

@@ -89,6 +89,17 @@ pip install -r requirements.txt
 python shots_from_session.py --sensor sample/synthetic_hand.csv --frames sample/synthetic_frames.csv --out out/synthetic_shots.csv
 ```
 
+**One command from a session folder to a laptop demo report:**
+
+```bash
+cd analysis
+python3 -m venv .venv && source .venv/bin/activate
+pip install -r requirements.txt
+python -m buzzer.report sample/demo_session --out out/demo_report --open
+```
+
+`sample/demo_session` is **sample data**, made up for this demo. It is not a recording. For a real session, copy the folder from the phone and pass that folder instead. `--no-video` skips vision. The command writes `report.html` and `summary.json`.
+
 **A video of your own.** Film a few free throws from the side with the phone on a tripod, then follow [analysis/README.md](analysis/README.md).
 
 **The app with two phones.** One phone plays the sleeve. Install the app on both and follow [this list](app/README.md#test-with-two-phones-before-the-sleeve-exists).

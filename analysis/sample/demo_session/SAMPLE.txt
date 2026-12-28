@@ -1,0 +1,3 @@
+SAMPLE DATA
+This folder is a made up session for the laptop demo report.
+It is not a recording of a player. No number in it is a measured result.
