@@ -191,4 +191,72 @@ class SessionControllerTest {
         assertTrue(summary!!.warnings.contains("The sleeve was not connected. Only the video was recorded."))
         assertTrue(meta().contains("\"sleeve_disconnects\": null"))
     }
+
+    private fun sessionFolder(): File =
+        SessionController.sessionsDir(app).listFiles()!!.filter { it.isDirectory }.maxBy { it.lastModified() }
+
+    private fun waitForFile(nameSuffix: String, minLines: Int, timeoutMs: Long = 3_000): File {
+        val end = System.currentTimeMillis() + timeoutMs
+        var last: File? = null
+        while (System.currentTimeMillis() < end) {
+            last = sessionFolder().listFiles()?.firstOrNull { it.name.endsWith(nameSuffix) }
+            if (last != null && last.exists() && last.readLines().size >= minLines) return last
+            Thread.sleep(20)
+        }
+        throw AssertionError("$nameSuffix did not reach $minLines lines. Last=${last?.readText()}")
+    }
+
+    @Test
+    fun sessionFilesAreOnDiskWhileTheRecordingIsStillRunning() {
+        // @Before already sent one packet and one ping. More samples force a flush.
+        for (seq in 1..30) data(seq, 1_000.0 + seq * 40.0)
+        val hand = waitForFile("_hand.csv", minLines = 2)
+        val lines = hand.readLines()
+        assertEquals(il.ac.huji.buzzer.record.SensorRecording.HEADER, lines[0])
+        assertTrue(lines.size > 2)
+        assertEquals(8, lines[1].split(",").size)
+        assertTrue(sessionFolder().listFiles()!!.any { it.name.endsWith("_meta.json") })
+        assertTrue(controller.isRunning)
+        controller.stop()
+    }
+
+    @Test
+    fun aCrashWithoutStopLeavesParseableSensorData() {
+        for (seq in 1..30) data(seq, 1_000.0 + seq * 40.0)
+        controller.mark(true, 5_000.0)
+        val hand = waitForFile("_hand.csv", minLines = 2)
+        waitForFile("_marks.csv", minLines = 2)
+        waitForFile("_meta.json", minLines = 2)
+        // Do not call stop(): this is the crash / process-kill case.
+        val rows = hand.readLines()
+        assertEquals(SensorRecording.HEADER, rows[0])
+        rows.drop(1).forEach { row ->
+            val cols = row.split(",")
+            assertEquals(8, cols.size)
+            cols[0].toDouble()
+            cols[7].toLong()
+        }
+        assertTrue(controller.isRunning)
+        assertTrue(sessionFolder().listFiles()!!.any { it.name.endsWith("_meta.json") })
+    }
+
+    @Test
+    fun aNormalStopWritesTheExpectedFilesAndClosesThem() {
+        data(1, 1_040.0)
+        controller.mark(false, 2_000.0)
+        controller.stop()
+        val folder = summary!!.folder
+        val hand = folder.listFiles()!!.single { it.name.endsWith("_hand.csv") }
+        val lines = hand.readLines()
+        assertEquals(SensorRecording.HEADER, lines[0])
+        assertEquals(21, lines.size)
+        assertTrue(lines.drop(1).all { it.split(",").size == 8 })
+        val marks = folder.listFiles()!!.single { it.name.endsWith("_marks.csv") }
+        assertEquals(listOf("t_ms,made", "2000.0,0"), marks.readLines())
+        assertTrue(folder.listFiles()!!.any { it.name.endsWith("_meta.json") })
+        // Handles are closed: the files can be renamed.
+        assertTrue(hand.renameTo(File(folder, "closed_hand.csv")))
+        assertTrue(marks.renameTo(File(folder, "closed_marks.csv")))
+        assertFalse(controller.isRunning)
+    }
 }

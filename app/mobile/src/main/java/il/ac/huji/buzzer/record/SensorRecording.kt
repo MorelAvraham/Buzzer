@@ -7,33 +7,64 @@ import il.ac.huji.buzzer.sync.BoardClockUnwrapper
 import il.ac.huji.buzzer.sync.ClockMapping
 import il.ac.huji.buzzer.sync.ClockSync
 import il.ac.huji.buzzer.sync.Ping
+import java.io.File
 import java.io.Writer
 import java.util.Locale
 
 /**
  * Collects the samples of one sensor point during a recording, on the board clock.
  *
- * The samples are turned into phone time only at the end, in [writeCsv], with a clock mapping
- * fitted on all the pings of the session. This is more exact than converting each sample as it
- * arrives, and fits the stage 1 plan, where the analysis runs after the session.
+ * The samples are turned into phone time only at the end, in [writeCsv] or [finishStreaming],
+ * with a clock mapping fitted on all the pings of the session. This is more exact than converting
+ * each sample as it arrives. During a session the same rows are also streamed to disk, so a crash
+ * keeps every sample that was flushed.
  */
 class SensorRecording(val point: SensorPoint) {
     private val unwrapper = BoardClockUnwrapper()
     private val times = ArrayList<Long>()
     private val values = ArrayList<ScaledSample>()
     private val pings = ArrayList<Ping>()
+    private var samples = 0
+    private var stream: SensorDiskStream? = null
+    private var pendingFile: File? = null
 
-    val sampleCount: Int @Synchronized get() = times.size
+    val sampleCount: Int @Synchronized get() = samples
     val pingCount: Int @Synchronized get() = pings.size
+    val diskError: String? get() = stream?.lastError
+
+    /** Opens [file] and writes every later sample to it while the session runs. */
+    @Synchronized
+    fun startStreaming(file: File) {
+        pendingFile = file
+        if (stream != null) return
+        val next = SensorDiskStream(file)
+        stream = next
+        next.start()
+    }
+
+    /** Remembers [file] and opens it on the first sample, so unused sensor points leave no empty file. */
+    @Synchronized
+    fun prepareStreaming(file: File) {
+        pendingFile = file
+    }
 
     /** Packets from other sensor points are ignored. Called from the BLE thread. */
     @Synchronized
     fun addPacket(packet: SensorPacket) {
         if (packet.point != point) return
         val t0 = unwrapper.unwrap(packet.t0Us)
+        val mapping = ClockSync.fit(pings)
+        if (stream == null) pendingFile?.let { startStreaming(it) }
+        val disk = stream
         for (i in packet.samples.indices) {
-            times.add(t0 + i.toLong() * packet.dtUs)
-            values.add(packet.scaled(i))
+            val t = t0 + i.toLong() * packet.dtUs
+            val sample = packet.scaled(i)
+            samples++
+            if (disk != null) disk.append(t, sample, mapping)
+            else {
+                times.add(t)
+                values.add(sample)
+            }
         }
     }
 
@@ -56,22 +87,37 @@ class SensorRecording(val point: SensorPoint) {
         out.write(HEADER)
         out.write("\n")
         for (i in times.indices.sortedBy { times[it] }) {
-            val s = values[i]
-            val t = mapping.toPhoneMs(times[i])
-            // Locale.ROOT so the decimal point is always "." whatever the phone language is.
-            out.write(
-                String.format(
-                    Locale.ROOT,
-                    "%.3f,%.4f,%.4f,%.4f,%.3f,%.3f,%.3f,%d\n",
-                    t, s.ax, s.ay, s.az, s.gx, s.gy, s.gz, times[i],
-                ),
-            )
+            out.write(formatRow(mapping.toPhoneMs(times[i]), values[i], times[i]))
         }
         out.flush()
         return mapping
     }
 
+    /**
+     * Closes the live file and rewrites it with the clock fit of the whole session.
+     * Returns the mapping, or null if the file was not written.
+     */
+    @Synchronized
+    fun finishStreaming(): ClockMapping? {
+        val disk = stream ?: return clockMapping()
+        stream = null
+        return disk.finish(clockMapping())
+    }
+
+    /** Flushes samples that are already queued, without ending the recording. */
+    fun flushStreaming() {
+        stream?.flush()
+    }
+
     companion object {
         const val HEADER = "t_ms,ax,ay,az,gx,gy,gz,board_us"
+
+        /** One CSV row. Locale.ROOT so the decimal point is always "." whatever the phone language is. */
+        fun formatRow(tMs: Double, s: ScaledSample, boardUs: Long): String =
+            String.format(
+                Locale.ROOT,
+                "%.3f,%.4f,%.4f,%.4f,%.3f,%.3f,%.3f,%d\n",
+                tMs, s.ax, s.ay, s.az, s.gx, s.gy, s.gz, boardUs,
+            )
     }
 }
