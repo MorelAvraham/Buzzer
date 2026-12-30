@@ -91,7 +91,7 @@ python shots_from_session.py --sensor sample/synthetic_hand.csv --frames sample/
 
 **A video of your own.** Film a few free throws from the side with the phone on a tripod, then follow [analysis/README.md](analysis/README.md).
 
-**The app with two phones.** One phone plays the sleeve. Install the app on both and follow [this list](app/README.md#test-with-two-phones-before-the-sleeve-exists).
+**The app with two phones.** Download the debug APK from GitHub Actions, install it on both phones, and follow [this list](app/README.md#install-the-apk-from-github-actions). One phone plays the sleeve.
 
 **All the tests:**
 

@@ -117,12 +117,32 @@ If the sleeve is not connected, only the video is recorded and the summary says 
 | Android closes the app in the background while it is not recording | The place in the app and the form come back. A summary that was on the screen does not, the session itself is under **Sessions** |
 | The app is killed in the middle of a recording | Not handled. The MP4 file of that session is likely broken, and the sensor data is lost, because `hand.csv` is written at the end |
 
+## Install the APK from GitHub Actions
+
+The team can install the same debug build on two phones without Android Studio.
+
+1. Open [Actions](https://github.com/MorelAvraham/Buzzer/actions/workflows/app.yml) and pick a successful **app** run on `main`, or on the pull request you want to try. To build a fresh APK, press **Run workflow**.
+2. On the run page, under **Artifacts**, download **buzzer-debug-apk**. Unzip it. The file is `buzzer-debug.apk`.
+3. Copy the APK to each phone, for example with a cable, Drive, or the Files app. On the phone, allow installs from that source if Android asks, then open the APK and install **Buzzer**.
+4. If Android refuses the install because Buzzer is already on the phone from an earlier debug build, the old app has to go first. Each GitHub run signs the debug APK with its own key. **Uninstalling deletes all recordings on the phone.** Open **Sessions**, share every session you want to keep, and check that the files arrived. Then uninstall.
+5. After the install, upload the same APK to the shared Drive folder **3 - App**, so the other phones can use that file.
+
+With a cable and `adb`:
+
+```bash
+adb install buzzer-debug.apk
+```
+
+If that fails because an older debug build is already installed, first save the recordings as in step 4. `adb uninstall il.ac.huji.buzzer` deletes them. Then install again.
+
+The phones need Android 10 or newer, a camera, and Bluetooth Low Energy. On first use the app asks for the camera, and for Bluetooth (Nearby devices on Android 12 and newer). On Android 10 and 11 it also asks for location, because a Bluetooth search needs it there.
+
 ## Test with two phones, before the sleeve exists
 
-1. Install the app on two phones.
-2. Phone B: open **Tools**, **Fake sleeve**, and press **Start the fake sleeve**.
-3. Phone A: open **Sleeve**, press **Find the sleeve**, connect to phone B and press **Show live data**. The graph should show a snap every 4 seconds, and the samples per second, the lost packets and the ping round trip should update.
-4. Phone A: open **Record**, choose **Vibrate when a shot differs** under **More details**, and record a minute. Press **Made** after every snap. Every sixth snap is faster. After 5 marks the app should say so, and phone B should show the vibrate command.
+1. Install the same APK on two phones, as above. Turn Bluetooth on, on both.
+2. Phone B: open **Tools**, **Fake sleeve**, allow Bluetooth, and press **Start the fake sleeve**.
+3. Phone A: open **Sleeve**, allow Bluetooth, press **Find the sleeve**, connect to phone B and press **Show live data**. The graph should show a snap every 4 seconds, and the samples per second, the lost packets and the ping round trip should update.
+4. Phone A: open **Record**, allow the camera, choose **Vibrate when a shot differs** under **More details**, and record two minutes. Press **Made** after every snap. Some snaps are faster, see below. Once there are enough marks the app should name a fast one, and phone B should show the vibrate command.
 5. Open the session and check the files. Copy it to a laptop and run `python check_session.py` on the folder, see [analysis/README.md](../analysis/README.md).
 
 The fake data is made up: a still hand with a wrist snap every 4 seconds, and every sixth one faster. The fake board clock wraps about 95 s after phone B starts and runs 50 ppm fast, so a recording longer than that also tests the clock handling. When the link cannot keep up, phone B drops packets and the `seq` counter jumps, as the real board would. The packet code of the fake sleeve (`ble/SensorPacketEncoder.kt`, `fake/FakeSleeve.kt`) can serve as a reference for the firmware.
@@ -200,7 +220,7 @@ On Windows, use `gradlew.bat` instead of `./gradlew`.
 
 ## Continuous integration
 
-`.github/workflows/app.yml` runs the unit tests, lint and the debug build on GitHub for every pull request that changes `app/`, and on `main`. The debug APK of each run can be downloaded from the run page on GitHub, under Artifacts, and installed on a phone with `adb install`.
+`.github/workflows/app.yml` runs the unit tests, lint and the debug build on GitHub for every pull request that changes `app/`, on `main`, and when someone starts the workflow by hand. Each successful run uploads the installable debug APK as the artifact `buzzer-debug-apk`. How to download and install it is in [Install the APK from GitHub Actions](#install-the-apk-from-github-actions).
 
 ## What was checked
 
