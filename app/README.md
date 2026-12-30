@@ -142,7 +142,7 @@ The phones need Android 10 or newer, a camera, and Bluetooth Low Energy. On firs
 1. Install the same APK on two phones, as above. Turn Bluetooth on, on both.
 2. Phone B: open **Tools**, **Fake sleeve**, allow Bluetooth, and press **Start the fake sleeve**.
 3. Phone A: open **Sleeve**, allow Bluetooth, press **Find the sleeve**, connect to phone B and press **Show live data**. The graph should show a snap every 4 seconds, and the samples per second, the lost packets and the ping round trip should update.
-4. Phone A: open **Record**, allow the camera, choose **Vibrate when a shot differs** under **More details**, and record a minute. Press **Made** after every snap. Every sixth snap is faster. After 5 marks the app should say so, and phone B should show the vibrate command.
+4. Phone A: open **Record**, allow the camera, choose **Vibrate when a shot differs** under **More details**, and record two minutes. Press **Made** after every snap. Some snaps are faster, see below. Once there are enough marks the app should name a fast one, and phone B should show the vibrate command.
 5. Open the session and check the files. Copy it to a laptop and run `python check_session.py` on the folder, see [analysis/README.md](../analysis/README.md).
 
 The fake data is made up: a still hand with a wrist snap every 4 seconds, and every sixth one faster. The fake board clock wraps about 95 s after phone B starts and runs 50 ppm fast, so a recording longer than that also tests the clock handling. When the link cannot keep up, phone B drops packets and the `seq` counter jumps, as the real board would. The packet code of the fake sleeve (`ble/SensorPacketEncoder.kt`, `fake/FakeSleeve.kt`) can serve as a reference for the firmware.
