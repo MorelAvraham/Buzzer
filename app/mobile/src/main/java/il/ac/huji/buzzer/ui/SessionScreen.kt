@@ -48,8 +48,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-private const val SAMPLE_TEXT = "Made-up data. It shows what the analysis looks like, not a real result."
-
 /** Reads a session off the main thread. Null while it loads. [version] reads it again. */
 @Composable
 fun loadSession(name: String, version: Int = 0): Pair<SessionFolder?, SessionDetails?> {
@@ -89,11 +87,12 @@ fun SessionScreen(name: String, onShot: (String, Int) -> Unit, onBack: () -> Uni
 
     ScreenFrame(title = sessionTitle(name), onBack = onBack) {
         sessionDay(name)?.let { Body(it) }
-        if (details?.isSample == true) Notice(SAMPLE_TEXT, Tone.WARN)
+        if (SampleData.isSampleSession(name)) SampleBanner(SampleData.SESSION_BANNER)
         if (details == null) {
             if (folder == null && name != SessionDetails.SAMPLE) {
-                Explain("This session is not on the phone", "It was deleted, or the files were moved away.")
-                QuietButton("Back", onBack, Modifier.fillMaxWidth(), icon = Icons.Back)
+                EmptyState("This session is not on the phone", "It was deleted, or the files were moved away.") {
+                    QuietButton("Back", onBack, Modifier.fillMaxWidth(), icon = Icons.Back)
+                }
             } else {
                 Loading()
             }
@@ -104,6 +103,12 @@ fun SessionScreen(name: String, onShot: (String, Int) -> Unit, onBack: () -> Uni
 
         if (details.shots.isNotEmpty()) ShotsPanel(details) { onShot(name, it) }
         HandPanel(details)
+        if (details.hand == null && details.shots.isEmpty() && details.problems.isEmpty()) {
+            EmptyState(
+                "Nothing to show yet",
+                "This folder has no hand sensor file and no shot results. Share it, or record a new session.",
+            )
+        }
 
         if (folder != null) {
             if (details.shots.isEmpty() && !name.startsWith("videotest_")) {

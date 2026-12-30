@@ -60,6 +60,8 @@ class MainActivityTest {
     @Test
     fun homeScreenShowsAppName() {
         composeRule.onNodeWithText("Buzzer").assertExists()
+        composeRule.onNodeWithText("See a sample analysis").performScrollTo()
+        composeRule.onNodeWithText("Sample data").assertExists()
     }
 
     @Test
@@ -87,6 +89,8 @@ class MainActivityTest {
     fun sessionsScreenOpensWithNoRecordings() {
         tab("Sessions").performClick()
         composeRule.onNodeWithText("No recordings yet").assertExists()
+        composeRule.onNodeWithText("Sample session").performScrollTo()
+        composeRule.onNodeWithText("Sample data").assertExists()
     }
 
     @Test
@@ -94,13 +98,14 @@ class MainActivityTest {
         tab("Tools").performClick()
         composeRule.onNodeWithText("Fake sleeve").performScrollTo().performClick()
         composeRule.onNodeWithText("Allow Bluetooth").assertExists()
+        composeRule.onNodeWithText("Sample data").assertExists()
     }
 
     @Test
     fun opensCameraInfoAndGoesBack() {
         tab("Tools").performClick()
         composeRule.onNodeWithText("Camera info").performScrollTo().performClick()
-        composeRule.onNodeWithText("Copy as a table for issue #17").assertExists()
+        composeRule.onNodeWithText("Copy the camera table").assertExists()
         back()
         composeRule.onNodeWithText("Video test").assertExists()
         back()
@@ -134,10 +139,12 @@ class MainActivityTest {
     fun theSampleIsAlwaysMarkedAsMadeUp() {
         composeRule.onNodeWithText("See a sample analysis").performScrollTo().performClick()
         waitFor("2 of 3")
-        composeRule.onNodeWithText("Made-up data. It shows what the analysis looks like, not a real result.").assertExists()
+        composeRule.onNodeWithText("Sample data").assertExists()
+        composeRule.onNodeWithText("These three shots are made up, to show what the analysis looks like. They are not a real result.").assertExists()
         composeRule.onNodeWithContentDescription("Open shot 2").performScrollTo().performClick()
         waitFor("The ball")
-        composeRule.onNodeWithText("Made-up data, not a real shot.").assertExists()
+        composeRule.onNodeWithText("Sample data").assertExists()
+        composeRule.onNodeWithText("This shot is made up, not a real measurement.").assertExists()
         composeRule.onNodeWithText("Only 2 other made shots in this session. Record at least 5 before you change anything.").assertExists()
         composeRule.onNodeWithText("7 cm higher").assertExists()
     }
@@ -151,6 +158,7 @@ class MainActivityTest {
         composeRule.onNodeWithText("No video").assertExists()
         composeRule.onNodeWithText("P01, session 1").performClick()
         waitFor("Your hand")
+        composeRule.onNodeWithText("Sample data").assertDoesNotExist()
         composeRule.onNodeWithText("Delete").performScrollTo().performClick()
         composeRule.onNodeWithText("Delete P01, session 1?").assertExists()
         composeRule.onNodeWithText("Cancel").performClick()
@@ -167,7 +175,7 @@ class MainActivityTest {
         tab("Tools").performClick()
         composeRule.onNodeWithText("Camera info").performScrollTo().performClick()
         composeRule.activityRule.scenario.recreate()
-        composeRule.onNodeWithText("Copy as a table for issue #17").assertExists()
+        composeRule.onNodeWithText("Copy the camera table").assertExists()
     }
 
     @Test

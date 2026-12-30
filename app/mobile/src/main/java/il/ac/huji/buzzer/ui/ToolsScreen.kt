@@ -16,6 +16,11 @@ fun ToolsScreen(settings: AppSettings, onOpen: (String) -> Unit) {
         Body("For the team: check a phone before a real session.")
         OpenRow("Video test", "Which frame rate does this phone really reach?", Icons.Video) { onOpen(Navigator.VIDEO_TEST) }
         OpenRow("Camera info", "Can this phone film at 120 fps, with exact frame times?", Icons.Camera) { onOpen(Navigator.CAMERA_INFO) }
-        OpenRow("Fake sleeve", "Use this phone as a sleeve with made-up data", Icons.Radio) { onOpen(Navigator.FAKE_SLEEVE) }
+        OpenRow(
+            "Fake sleeve",
+            "Use this phone as a sleeve with made-up data",
+            Icons.Radio,
+            badge = { SampleBadge() },
+        ) { onOpen(Navigator.FAKE_SLEEVE) }
     }
 }

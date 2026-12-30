@@ -22,13 +22,13 @@ fun CameraInfoScreen(onBack: () -> Unit) {
         title = "Camera info",
         onBack = onBack,
         bottom = report.getOrNull()?.let { r ->
-            { MainButton("Copy as a table for issue #17", { copy(context, r.toMarkdown()) }) }
+            { MainButton("Copy the camera table", { copy(context, r.toMarkdown()) }) }
         },
     ) {
         report.onFailure { Notice("Could not read the cameras: ${it.message}", Tone.BAD) }
         report.onSuccess { r ->
             Body("${r.manufacturer} ${r.model}, Android ${r.androidVersion} (API ${r.sdk})")
-            if (r.cameras.isEmpty()) Notice("This phone reports no cameras.", Tone.WARN)
+            if (r.cameras.isEmpty()) EmptyState("No cameras reported", "This phone did not list any cameras. Try again after a restart, or use another phone.")
             for (c in r.cameras.sortedByDescending { it.facing == "back" }) CameraPanel(c)
         }
     }

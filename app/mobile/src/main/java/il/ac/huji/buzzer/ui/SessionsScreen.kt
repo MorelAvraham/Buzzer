@@ -42,14 +42,20 @@ fun SessionsScreen(onOpen: (String) -> Unit, onRecord: () -> Unit) {
     ScreenFrame(title = "Sessions") {
         Body("${SessionFolders.formatBytes(sessions.sumOf { it.bytes })} used, ${SessionFolders.formatBytes(freeBytes(context, base))} free")
         if (sessions.isEmpty()) {
-            Panel {
-                PanelTitle("No recordings yet")
-                Body("Record your first session. It is saved on this phone and shows up here.")
+            EmptyState(
+                "No recordings yet",
+                "Record your first session. It is saved on this phone and shows up here.",
+            ) {
                 MainButton("Record a session", onRecord, icon = Icons.Record)
             }
         }
         for (s in sessions) SessionRow(s) { onOpen(s.name) }
-        OpenRow("Sample session", "Three made-up shots, to show what you get", Icons.Info) { onOpen(SessionDetails.SAMPLE) }
+        OpenRow(
+            SampleData.LIST_TITLE,
+            SampleData.LIST_TEXT,
+            Icons.Info,
+            badge = { SampleBadge() },
+        ) { onOpen(SessionDetails.SAMPLE) }
     }
 }
 
