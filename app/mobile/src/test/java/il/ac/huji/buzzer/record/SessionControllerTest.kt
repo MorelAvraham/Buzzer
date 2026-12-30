@@ -112,14 +112,14 @@ class SessionControllerTest {
         assertTrue(meta().contains("\"marked_made\": 1") && meta().contains("\"marked_missed\": 1"))
     }
 
-    /** The fake sleeve of the app, with a snap every 4 s. The sixth of every six is faster. */
+    /** The fake sleeve of the app, with a snap every 4 s. Every twelfth is faster. */
     private fun playFakeSleeve(vibrate: Boolean): List<List<String>> {
         controller.stop()
         summary = null
         assertTrue(controller.start(SessionForm(player = "P01", vibrate = vibrate)) { summary = it })
         val stream = FakeStream(240, 0)
         var marked = 0
-        for (now in 0L..23_900_000L step 10_000) {
+        for (now in 0L..47_900_000L step 10_000) {
             for (bytes in stream.due(now, 19)) sleeve.onNotification(BuzzerGatt.SENSOR_DATA, bytes, now / 1000.0)
             if (now % 1_000_000 == 0L) {
                 val echo = sleeve.rememberPing(now / 1000.0)
@@ -138,15 +138,15 @@ class SessionControllerTest {
     @Test
     fun theFastSnapOfTheFakeSleeveIsNoticed() {
         val rows = playFakeSleeve(vibrate = true)
-        assertEquals(6, rows.size)
-        assertTrue(rows.take(5).all { it[8] == "" && it[10] == "0" })
-        assertEquals(listOf("hand", "faster", "1"), rows[5].drop(8))
+        assertEquals(12, rows.size)
+        assertTrue(rows.take(11).all { it[8] == "" && it[10] == "0" })
+        assertEquals(listOf("hand", "faster", "1"), rows[11].drop(8))
         assertTrue(meta().contains("\"vibration\": true"))
     }
 
     @Test
     fun withoutTheChoiceNothingVibratesButTheShotIsWritten() {
-        assertEquals(listOf("hand", "faster", "0"), playFakeSleeve(vibrate = false)[5].drop(8))
+        assertEquals(listOf("hand", "faster", "0"), playFakeSleeve(vibrate = false)[11].drop(8))
     }
 
     @Test

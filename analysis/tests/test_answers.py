@@ -47,7 +47,7 @@ def test_marks_of_the_app_win_over_the_video(tmp_path):
     assert shots["made"].tolist() == [int(m) for m in said]
     assert "6 of 6 marks belong to a shot" in out.read_text()
     table = answers.u1([tmp_path])
-    assert row(table, "Shots found")[2:] == ["100.0 %", "90 %", "97 %", "too few, 100 are planned"]
+    assert row(table, "Shots found")[2:] == ["100.0 %", "61.0 to 100.0 %", "too few, 100 are planned"]
     assert row(table, "Missed shots that")[1:3] == ["4", "75.0 %"]
     assert row(table, "Release within 2")[2] == "not measured"
 
@@ -71,7 +71,7 @@ def test_the_tap_test(tmp_path):
     write_app_files(tmp_path, base)
     table = answers.tap(tmp_path, [30 * (i + 1) for i in range(10)])
     middle = row(table, "Middle difference, without")
-    assert 8 < float(middle[2].split()[0]) < 17 and middle[-1] == "minimum reached"
+    assert 8 < float(middle[2].split()[0]) < 17 and middle[-1] == ""
     assert "33.3 ms" in table.text()
 
 
@@ -82,12 +82,12 @@ def test_the_angle_the_sleeve_the_delay_and_the_vibration(tmp_path):
     assert row(table, "Middle error")[2] == "3.5 deg" and row(table, "Largest")[2] == "4.0 deg"
 
     write_app_files(tmp_path, "20270110_P01_S01")
-    assert row(answers.u4([tmp_path]), "Lost packets")[2:] == ["1.00 %", "1 %", "", "minimum reached"]
+    assert row(answers.u4([tmp_path]), "Lost packets")[2:] == ["1.00 %", "", ""]
 
     delays = pd.DataFrame({"release_frame": [0] * 30, "vibration_frame": [96] * 30})
     feedback = pd.DataFrame({"peak_t_ms": [0, 1000], "decided_t_ms": [170, 1190]})
     table = answers.u5(delays, 240, [feedback])
-    assert row(table, "Delay of 9")[2:] == ["400 ms", "1000 ms", "500 ms", "target reached"]
+    assert row(table, "Delay of 9")[2:] == ["400 ms", "", ""]
     assert row(table, "Of this")[2] == "180 ms"
 
     blocks = pd.DataFrame({"player": ["P01"] * 4, "vibration": [0, 1, 0, 1], "shots": 20, "made": [10, 12, 10, 14]})
@@ -95,7 +95,7 @@ def test_the_angle_the_sleeve_the_delay_and_the_vibration(tmp_path):
 
 
 def test_nothing_is_an_answer_without_data():
-    assert all(r[-1] == "no answer" for r in answers.u5(None).rows)
+    assert all(r[2] == "not measured" for r in answers.u5(None).rows)
 
 
 def test_a_complete_and_a_broken_session(tmp_path):
@@ -115,3 +115,11 @@ def test_the_command_line(tmp_path, capsys):
     path.write_text("player,vibration,shots,made\nP01,0,20,10\nP01,1,20,10\n")
     answers.main(["u6", str(path)])
     assert "### U6" in capsys.readouterr().out
+
+
+def test_the_range_of_a_share_and_of_a_middle_value():
+    low, high = answers.share_range(90, 100)
+    assert 82 < low < 83 and 94 < high < 95  # the known Wilson range for 90 of 100
+    assert answers.share_range(0, 0) is None and answers.middle_range([1, 2]) is None
+    low, high = answers.middle_range(range(101))
+    assert 25 < low < 50 < high < 75

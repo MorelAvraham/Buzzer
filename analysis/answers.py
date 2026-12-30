@@ -1,7 +1,7 @@
 """Turns the counts of docs/test-protocols.md into the tables that answer U1 to U6 and the tap test.
 
 Every command prints a table to paste into the issue of the question. It counts what is in the files and nothing
-else. A row with too few samples says so. U2 is answered by release_from_sensor.py.
+else, and has no goals. A row with too few samples says so. U2 is answered by release_from_sensor.py.
 
     python answers.py tap SESSION --frames 120 185 240
     python answers.py u1 SESSION [SESSION ...]
@@ -24,32 +24,23 @@ from run_session import base_of
 
 
 class Table:
-    """Rows of: what was counted, how many, the result, the minimum, the target."""
+    """Rows of: what was counted, how many, the result, and the range that the true value is probably in.
+
+    There are no goals here. We decide before a test what we count and how, and then report what came out.
+    """
 
     def __init__(self, title, note=""):
         self.title, self.note, self.rows = title, note, []
 
-    def add(self, what, n, value, minimum=None, target=None, unit="", high_is_good=False, least=1, digits=1):
-        def passes(limit):
-            return value >= limit if high_is_good else value <= limit
-
-        if n == 0 or value is None or not np.isfinite(value):
-            shown, answer = "not measured", "no answer"
-        else:
-            shown = f"{value:.{digits}f}{unit}"
-            if minimum is None:
-                answer = ""
-            elif n < least:
-                answer = f"too few, {least} are planned"
-            elif target is not None and passes(target):
-                answer = "target reached"
-            else:
-                answer = "minimum reached" if passes(minimum) else "not reached"
-        limits = [f"{round(v, 1):g}{unit}" if v is not None else "" for v in (minimum, target)]
-        self.rows.append([what, str(n), shown, *limits, answer])
+    def add(self, what, n, value, unit="", digits=1, least=1, spread=None):
+        """spread: the range as (low, high). least: how many the protocol plans."""
+        measured = n > 0 and value is not None and np.isfinite(value)
+        shown = f"{value:.{digits}f}{unit}" if measured else "not measured"
+        between = f"{spread[0]:.{digits}f} to {spread[1]:.{digits}f}{unit}" if measured and spread else ""
+        self.rows.append([what, str(n), shown, between, f"too few, {least} are planned" if n < least else ""])
 
     def text(self):
-        head = ["Count", "Number", "Measured", "Minimum", "Target", "Answer"]
+        head = ["Count", "Number", "Measured", "Range (95 %)", "Remark"]
         lines = [f"### {self.title}", "", "| " + " | ".join(head) + " |", "|" + "---|" * len(head)]
         lines += ["| " + " | ".join(r) + " |" for r in self.rows]
         return "\n".join(lines + (["", self.note] if self.note else []))
@@ -61,6 +52,24 @@ def share(good, n):
 
 def middle(values):
     return float(np.median(values)) if len(values) else None
+
+
+def share_range(good, n, z=1.96):
+    """The Wilson range of a share. It also works when all or none are right."""
+    if not n:
+        return None
+    p, d = good / n, 1 + z * z / n
+    middle_, half = (p + z * z / (2 * n)) / d, z * np.sqrt(p * (1 - p) / n + z * z / (4 * n * n)) / d
+    return 100 * max(0.0, middle_ - half), 100 * min(1.0, middle_ + half)
+
+
+def middle_range(values, rounds=2000):
+    """The range of the middle value, by drawing the same number of values again and again."""
+    v = np.asarray(values, float)
+    if len(v) < 5:
+        return None
+    again = np.median(np.random.default_rng(1).choice(v, (rounds, len(v))), axis=1)
+    return tuple(np.percentile(again, [2.5, 97.5]))
 
 
 def files(folder):
@@ -84,7 +93,7 @@ def tap(folder, touch_frames, window_ms=300):
     d = np.array(differences)
     out = Table("Tap test", f"One frame is {frame_ms:.1f} ms. Differences, sensor minus video, in ms: "
                             f"{', '.join(f'{x:.0f}' for x in d)}.")
-    out.add("Middle difference, without the sign", len(d), middle(np.abs(d)), frame_ms, unit=" ms", least=10)
+    out.add("Middle difference, without the sign", len(d), middle(np.abs(d)), " ms", least=10, spread=middle_range(np.abs(d)))
     out.add("Largest difference", len(d), float(np.abs(d).max()) if len(d) else None, unit=" ms")
     out.add("Middle difference, with the sign", len(d), middle(d), unit=" ms")
     return out
@@ -128,13 +137,14 @@ def u1(folders):
             height += list(np.abs(np.asarray(h, float) - held["height_m"]) * 100)
     r = np.array(release)
     out = Table("U1, the camera", "Made and missed are counted apart. A program that always says made looks good when the player is good.")
-    out.add("Shots found", n, share(found, n), 90, 97, " %", True, 100)
-    out.add("Shots of the program that nobody marked", n, twice, 0, digits=0, least=100)
-    out.add("Made shots that the video calls made", n_made, share(right_made, n_made), 90, 97, " %", True, 10)
-    out.add("Missed shots that the video calls missed", n_missed, share(right_missed, n_missed), 90, 97, " %", True, 10)
-    out.add("Release within 2 frames", len(r), share((r <= 2).sum(), len(r)), 90, unit=" %", high_is_good=True, least=20)
-    out.add("Release within 1 frame", len(r), share((r <= 1).sum(), len(r)), unit=" %")
-    out.add("Height of the held ball, middle error", len(height), middle(height), 10, 5, " cm", least=6)
+    out.add("Shots found", n, share(found, n), " %", least=100, spread=share_range(found, n))
+    out.add("Shots of the program that nobody marked", n, twice, digits=0, least=100)
+    out.add("Made shots that the video calls made", n_made, share(right_made, n_made), " %", least=10, spread=share_range(right_made, n_made))
+    out.add("Missed shots that the video calls missed", n_missed, share(right_missed, n_missed), " %",
+            least=10, spread=share_range(right_missed, n_missed))
+    for k, name in ((2, "Release within 2 frames"), (1, "Release within 1 frame")):
+        out.add(name, len(r), share((r <= k).sum(), len(r)), " %", least=20, spread=share_range((r <= k).sum(), len(r)))
+    out.add("Height of the held ball, middle error", len(height), middle(height), " cm", least=6, spread=middle_range(height))
     out.add("Height of the held ball, largest error", len(height), max(height, default=None), unit=" cm")
     return out
 
@@ -149,7 +159,7 @@ def u3(holds, elbow=None):
     holds = holds.dropna(subset=["measured_deg"])
     error = holds["measured_deg"] - holds["true_deg"]
     out = Table("U3, the elbow angle")
-    out.add("Middle error", len(error), middle(error.abs()), 10, 5, " deg", least=12)
+    out.add("Middle error", len(error), middle(error.abs()), " deg", least=12, spread=middle_range(error.abs()))
     out.add("Largest error", len(error), float(error.abs().max()) if len(error) else None, unit=" deg")
     out.add("Middle error with the sign", len(error), middle(error), unit=" deg")
     if "after_shooting" in holds:
@@ -170,8 +180,8 @@ def u4(folders):
         drops += meta.get("sleeve_disconnects") or 0
         shots += (meta.get("marked_made") or 0) + (meta.get("marked_missed") or 0)
     out = Table("U4, the full sleeve", "Write the broken joints, the cables and how far each holder moved under this table by hand.")
-    out.add("Shots that were marked", shots, shots, 500, high_is_good=True, digits=0)
-    out.add("Lost packets", got + lost, share(lost, got + lost), 1, unit=" %", digits=2)
+    out.add("Shots that were marked", shots, shots, digits=0, least=500)
+    out.add("Lost packets", got + lost, share(lost, got + lost), unit=" %", digits=2)
     out.add("Times the sleeve disconnected", len(folders), drops, digits=0)
     return out
 
@@ -185,8 +195,8 @@ def u5(delays, fps=240, feedback=()):
     ms = ((delays["vibration_frame"] - delays["release_frame"]) / fps * 1000).to_numpy(float) if delays is not None else np.array([])
     out = Table("U5, from the release to the vibration", f"Slow motion at {fps} frames per second." if len(ms) else "")
     p90 = float(np.percentile(ms, 90)) if len(ms) else None
-    out.add("Delay of 9 shots out of 10, at most", len(ms), p90, 1000, 500, " ms", least=30, digits=0)
-    out.add("Middle delay", len(ms), middle(ms), unit=" ms", digits=0)
+    out.add("Delay of 9 shots out of 10, at most", len(ms), p90, " ms", digits=0, least=30)
+    out.add("Middle delay", len(ms), middle(ms), unit=" ms", digits=0, spread=middle_range(ms))
     inside = [d for f in feedback for d in f["decided_t_ms"] - f["peak_t_ms"]]
     if inside:
         out.add("Of this, until the app decided (middle)", len(inside), middle(inside), unit=" ms", digits=0)
@@ -204,7 +214,8 @@ def u6(blocks):
             if (player, v) in both.index:
                 s = both.loc[(player, v)]
                 rate[v] = 100 * s["made"] / s["shots"]
-                out.add(f"{player}, vibration {name}, made", int(s["shots"]), rate[v], unit=" %")
+                out.add(f"{player}, vibration {name}, made", int(s["shots"]), rate[v], " %",
+                        spread=share_range(s["made"], s["shots"]))
         if len(rate) == 2:
             change.append(rate[1] - rate[0])
     out.add("Change with vibration, middle of the players, in points", len(change), middle(change))
