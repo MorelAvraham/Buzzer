@@ -124,7 +124,7 @@ The team can install the same debug build on two phones without Android Studio.
 1. Open [Actions](https://github.com/MorelAvraham/Buzzer/actions/workflows/app.yml) and pick a successful **app** run on `main`, or on the pull request you want to try. To build a fresh APK, press **Run workflow**.
 2. On the run page, under **Artifacts**, download **buzzer-debug-apk**. Unzip it. The file is `buzzer-debug.apk`.
 3. Copy the APK to each phone, for example with a cable, Drive, or the Files app. On the phone, allow installs from that source if Android asks, then open the APK and install **Buzzer**.
-4. If Android refuses the install because Buzzer is already on the phone from an earlier debug build, uninstall the old app first. Each GitHub run signs the debug APK with its own key.
+4. If Android refuses the install because Buzzer is already on the phone from an earlier debug build, the old app has to go first. Each GitHub run signs the debug APK with its own key. **Uninstalling deletes all recordings on the phone.** Open **Sessions**, share every session you want to keep, and check that the files arrived. Then uninstall.
 5. After the install, upload the same APK to the shared Drive folder **3 - App**, so the other phones can use that file.
 
 With a cable and `adb`:
@@ -133,7 +133,7 @@ With a cable and `adb`:
 adb install buzzer-debug.apk
 ```
 
-If that fails because an older debug build is already installed, run `adb uninstall il.ac.huji.buzzer` and install again.
+If that fails because an older debug build is already installed, first save the recordings as in step 4. `adb uninstall il.ac.huji.buzzer` deletes them. Then install again.
 
 The phones need Android 10 or newer, a camera, and Bluetooth Low Energy. On first use the app asks for the camera, and for Bluetooth (Nearby devices on Android 12 and newer). On Android 10 and 11 it also asks for location, because a Bluetooth search needs it there.
 
