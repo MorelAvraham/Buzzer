@@ -147,6 +147,18 @@ class SleeveLinkTest {
         assertTrue(s.streaming)
     }
 
+    /** Android has only a few places for links. One that is never closed stays taken until the app is closed. */
+    @Test
+    fun theOldLinkIsClosedAlsoWhenANewOneIsOpenedRightAway() {
+        c.connect(address)
+        c.linkReady()
+        c.disconnect()
+        c.connect(address)
+        idle(SleeveConnection.CLOSE_WAIT_MS)
+        val links = shadowOf(adapter.getRemoteDevice(address)).bluetoothGatts
+        assertEquals(listOf(true, false), links.map { shadowOf(it).isClosed })
+    }
+
     @Test
     fun disconnectingOnPurposeIsFinal() {
         c.connect(address)

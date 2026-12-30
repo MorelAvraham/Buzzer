@@ -30,6 +30,8 @@ data class SessionForm(
     val sensorRateHz: Int = 240,
     /** Vibrate when a shot differs from the player's own made shots (stage 2, an experiment). */
     val vibrate: Boolean = false,
+    /** "passed" or "skipped" for the clock check before the recording, null without a sleeve. */
+    val clockCheck: String? = null,
 )
 
 /** What the screen shows about the shots while the session runs. */
@@ -251,6 +253,7 @@ class SessionController(
             sleeveDisconnects = drops,
             markedMade = run.marks.made,
             markedMissed = run.marks.missed,
+            clockCheck = run.form.clockCheck,
             vibration = run.form.vibrate,
             clockPings = sensor?.pingCount ?: 0,
             clockOffsetMs = mapping?.offsetMs,

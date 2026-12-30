@@ -218,7 +218,9 @@ fun RecordScreen(
     val clockTap = rememberClockTap(
         sleeve, sleeveConnected, phase == RecordPhase.SETUP, rateHz, clockRetry,
     )
-    val clockReady = !sleeveConnected || clockTap.passed
+    // A new link, a new try or a new recording asks again.
+    var clockSkipped by remember(sleeveConnected, clockRetry, phase == RecordPhase.SETUP) { mutableStateOf(false) }
+    val clockReady = !sleeveConnected || clockTap.passed || clockSkipped
     DisposableEffect(Unit) {
         onDispose {
             val p = vm.state.value.phase
@@ -242,6 +244,7 @@ fun RecordScreen(
             frameRate = fps,
             sensorRateHz = rateHz,
             vibrate = vibrate,
+            clockCheck = if (!sleeveConnected) null else if (clockTap.passed) "passed" else "skipped",
         )
         if (vm.start(form, sleeve)) {
             haptics.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -267,7 +270,7 @@ fun RecordScreen(
                     }
                 }
                 SleeveLine(sleeveState, onOpenSleeve)
-                if (sleeveConnected) ClockTapPanel(clockTap) { clockRetry++ }
+                if (sleeveConnected) ClockTapPanel(clockTap, clockSkipped, onSkip = { clockSkipped = true }) { clockRetry++ }
                 Panel {
                     PanelTitle("Player and shots")
                     Field(

@@ -24,7 +24,14 @@ data class ClockTapState(
     val taps: Int = 0,
     val passed: Boolean = false,
     val timedOut: Boolean = false,
-)
+) {
+    /**
+     * The limits of the check are estimates, so it may never stop a filming day. As soon as it has failed or takes too
+     * long, the person can start without it. meta.json then says that it was skipped.
+     */
+    val canSkip: Boolean
+        get() = !passed && (timedOut || (report != null && report.pingsUsed >= ClockFitCheck.MIN_PINGS && !report.passed))
+}
 
 /**
  * Collects pings and taps while the Record screen is setting up, and reports pass or fail.
@@ -69,7 +76,8 @@ fun rememberClockTap(
             while (true) {
                 val next = ClockFitCheck.evaluate(sleeve.snapshotPings())
                 report = next
-                passed = next.passed && detector.enough
+                // Once passed it stays passed, so one slow ping later does not switch the Start button off again.
+                passed = passed || (next.passed && detector.enough)
                 timedOut = !passed && System.currentTimeMillis() - start > CHECK_TIMEOUT_MS
                 delay(400)
             }
@@ -81,22 +89,26 @@ fun rememberClockTap(
 }
 
 @Composable
-fun ClockTapPanel(state: ClockTapState, onRetry: () -> Unit) {
+fun ClockTapPanel(state: ClockTapState, skipped: Boolean = false, onSkip: () -> Unit = {}, onRetry: () -> Unit) {
     val report = state.report
     Panel {
         PanelTitle("Clock check and tap test")
         when {
+            skipped && !state.passed -> {
+                Notice("The clock check is skipped. Tap the sensor on the ball in front of the camera at the start of the recording, so the clocks can be checked on the laptop.", Tone.WARN)
+                QuietButton("Check the clocks again", onRetry, Modifier.fillMaxWidth())
+            }
             state.passed -> {
                 StatusLabel("Clock and tap test passed", Tone.GOOD)
                 Body("The clocks match and the taps were seen. You can start recording.")
             }
             report != null && report.pingsUsed >= ClockFitCheck.MIN_PINGS && !report.passed -> {
-                Notice("Clock check failed. Do not start yet.", Tone.BAD)
+                Notice("The clock check did not pass.", Tone.BAD)
                 for (r in report.reasons) Body(r)
                 QuietButton("Check the clocks again", onRetry, Modifier.fillMaxWidth())
             }
             state.timedOut && (report == null || !report.passed) -> {
-                Notice("Clock check failed. Do not start yet.", Tone.BAD)
+                Notice("The clock check did not pass.", Tone.BAD)
                 for (r in report?.reasons ?: listOf("No time ping reply arrived.")) Body(r)
                 QuietButton("Check the clocks again", onRetry, Modifier.fillMaxWidth())
             }
@@ -108,6 +120,7 @@ fun ClockTapPanel(state: ClockTapState, onRetry: () -> Unit) {
                 Body("Keep the sleeve still and near the phone. The app is checking the clocks (${report?.pingsUsed ?: 0} of ${ClockFitCheck.MIN_PINGS} pings).")
             }
         }
+        if (state.canSkip && !skipped) QuietButton("Start without the check", onSkip, Modifier.fillMaxWidth())
         report?.rmsResidualMs?.let { rms ->
             if (report.pingsUsed >= ClockFitCheck.MIN_PINGS) {
                 Body("Fit residual ${number(rms, 1)} ms, ${report.pingsUsed} pings.")

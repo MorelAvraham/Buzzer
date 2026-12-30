@@ -74,7 +74,7 @@ Colours are in `ui/theme/Theme.kt`, type in `ui/theme/Type.kt`, the building blo
 ## One session on the phone
 
 1. Connect the sleeve on the **Sleeve** screen.
-2. Open **Record**, type the player code (P01, never a name), check the frame. If the sleeve is connected, wait for the clock check, then tap the hand sensor on the ball three times. **Start recording** stays off until that check passes.
+2. Open **Record**, type the player code (P01, never a name), check the frame. If the sleeve is connected, wait for the clock check, then tap the hand sensor on the ball three times. **Start recording** stays off until that check passes. If it fails or takes longer than 12 seconds, **Start without the check** is there. `meta.json` then says `"clock_check": "skipped"`.
 3. After the recording starts, tap the hand sensor against the ball in front of the camera once more (#23), then shoot.
 4. Press **Stop and save**. The app writes one folder, named as in [data/README.md](../data/README.md):
 
@@ -123,7 +123,7 @@ Use this when a flashed ESP32-S3 sleeve is on the table. The numbers below are t
 
 1. Flash the firmware, power the board, and wait for the slow blink.
 2. On the phone, open **Sleeve**, allow Nearby devices, press **Find the sleeve**, and connect to **Buzzer sleeve**. The scan accepts the Buzzer service UUID or that name.
-3. Open **Record**. The clock check needs about 5 seconds of pings. If it fails, read the reason (too few pings, long round trip, residual, drift), move the phone closer, and press **Check the clocks again**.
+3. Open **Record**. The clock check needs about 5 seconds of pings. If it fails, read the reason (too few pings, long round trip, residual, drift), move the phone closer, and press **Check the clocks again**. The limits are estimates, so if it still fails, press **Start without the check** and do the tap in step 5 with care.
 4. When the clock check passes, tap the hand sensor on the ball three times. The screen counts the taps from the accelerometer.
 5. Press **Start recording**, tap once more in front of the camera, then stop and save.
 6. Copy the session to a laptop and run `python answers.py tap SESSION --frames ...` as in the test protocols, to compare the tap in the video with the spike in `hand.csv`.
@@ -150,7 +150,7 @@ Everything is written on the phone clock, `SystemClock.elapsedRealtimeNanos()`, 
 
 - **Video frames.** A Camera2 capture callback reports the sensor time stamp of every frame. After the recording, the frame times in the MP4 file are matched to those reports, so `frametimes.csv` has one row per video frame even if the encoder drops frames. If the camera timestamp source is `REALTIME`, the time stamps are already on the phone clock. If it is `UNKNOWN`, the offset is estimated and can be late by a few ms. Code: `camera/FrameTimes.kt`.
 - **Sensor samples.** The sleeve sends its board time with each packet. The phone sends a time ping every second. At the end of the session the app fits a straight line from board time to phone time through the best ping of each 5 s window. Code: `sync/ClockSync.kt`.
-- **Check.** Before a recording with the sleeve, the app waits for at least 5 time pings (an estimate), fits board time to phone time, and refuses the start if the residual, the round trip or the clock drift is outside the limits in `sync/ClockFitCheck.kt` (also estimates). Then it asks for three taps of the hand sensor on the ball and counts the spikes in the accelerometer. After the recording starts, tap again in front of the camera. The tap is visible in the video and in the sensor data, so it shows if the two clocks match (#23).
+- **Check.** Before a recording with the sleeve, the app waits for at least 5 time pings (an estimate), fits board time to phone time, and refuses the start if the residual, the round trip or the clock drift is outside the limits in `sync/ClockFitCheck.kt` (also estimates). The person can start without the check when it fails or takes too long. Then it asks for three taps of the hand sensor on the ball and counts the spikes in the accelerometer. After the recording starts, tap again in front of the camera. The tap is visible in the video and in the sensor data, so it shows if the two clocks match (#23).
 
 ## Project settings
 

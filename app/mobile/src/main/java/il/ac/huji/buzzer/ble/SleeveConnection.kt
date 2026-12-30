@@ -315,7 +315,7 @@ class SleeveConnection(context: Context) {
         main.removeCallbacks(pingTask)
         main.removeCallbacksAndMessages(CONNECT_TOKEN)
         main.removeCallbacksAndMessages(RETRY_TOKEN)
-        main.removeCallbacksAndMessages(CLOSE_TOKEN)
+        // Not CLOSE_TOKEN: an old link still has to be closed, also when a new one is opened right away.
     }
 
     private fun closeGatt() {
@@ -338,7 +338,6 @@ class SleeveConnection(context: Context) {
             return
         }
         if (closing === g) closing = null
-        main.removeCallbacksAndMessages(CLOSE_TOKEN)
         runCatching { g.close() }
     }
 
