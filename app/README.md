@@ -117,6 +117,16 @@ If the sleeve is not connected, only the video is recorded and the summary says 
 | Android closes the app in the background while it is not recording | The place in the app and the form come back. A summary that was on the screen does not, the session itself is under **Sessions** |
 | The app is killed in the middle of a recording | Not handled. The MP4 file of that session is likely broken, and the sensor data is lost, because `hand.csv` is written at the end |
 
+## Test with two phones, before the sleeve exists
+
+1. Install the app on two phones.
+2. Phone B: open **Tools**, **Fake sleeve**, and press **Start the fake sleeve**.
+3. Phone A: open **Sleeve**, press **Find the sleeve**, connect to phone B and press **Show live data**. The graph should show a snap every 4 seconds, and the samples per second, the lost packets and the ping round trip should update.
+4. Phone A: open **Record**, choose **Vibrate when a shot differs** under **More details**, and record a minute. Press **Made** after every snap. Every sixth snap is faster. After 5 marks the app should say so, and phone B should show the vibrate command.
+5. Open the session and check the files. Copy it to a laptop and run `python check_session.py` on the folder, see [analysis/README.md](../analysis/README.md).
+
+The fake data is made up: a still hand with a wrist snap every 4 seconds, and every sixth one faster. The fake board clock wraps about 95 s after phone B starts and runs 50 ppm fast, so a recording longer than that also tests the clock handling. When the link cannot keep up, phone B drops packets and the `seq` counter jumps, as the real board would. The packet code of the fake sleeve (`ble/SensorPacketEncoder.kt`, `fake/FakeSleeve.kt`) can serve as a reference for the firmware.
+
 ## Real board: clock check and tap test
 
 Use this when a flashed ESP32-S3 sleeve is on the table. The numbers below are targets or estimates, not measured results.
@@ -129,16 +139,6 @@ Use this when a flashed ESP32-S3 sleeve is on the table. The numbers below are t
 6. Copy the session to a laptop and run `python answers.py tap SESSION --frames ...` as in the test protocols, to compare the tap in the video with the spike in `hand.csv`.
 
 If the link drops during the recording, leave the board on: the app keeps connecting again and the video continues.
-
-## Test with two phones, before the sleeve exists
-
-1. Install the app on two phones.
-2. Phone B: open **Tools**, **Fake sleeve**, and press **Start the fake sleeve**.
-3. Phone A: open **Sleeve**, press **Find the sleeve**, connect to phone B and press **Show live data**. The graph should show a snap every 4 seconds, and the samples per second, the lost packets and the ping round trip should update.
-4. Phone A: open **Record**, choose **Vibrate when a shot differs** under **More details**, and record a minute. Press **Made** after every snap. Every sixth snap is faster. After 5 marks the app should say so, and phone B should show the vibrate command.
-5. Open the session and check the files. Copy it to a laptop and run `python check_session.py` on the folder, see [analysis/README.md](../analysis/README.md).
-
-The fake data is made up: a still hand with a wrist snap every 4 seconds, and every sixth one faster. The fake board clock wraps about 95 s after phone B starts and runs 50 ppm fast, so a recording longer than that also tests the clock handling. When the link cannot keep up, phone B drops packets and the `seq` counter jumps, as the real board would. The packet code of the fake sleeve (`ble/SensorPacketEncoder.kt`, `fake/FakeSleeve.kt`) can serve as a reference for the firmware.
 
 ## Frame rate
 
