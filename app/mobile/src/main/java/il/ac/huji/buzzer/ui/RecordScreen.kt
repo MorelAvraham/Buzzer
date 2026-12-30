@@ -68,7 +68,7 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import il.ac.huji.buzzer.analysis.LiveShot
-import il.ac.huji.buzzer.analysis.MadeAverage
+import il.ac.huji.buzzer.analysis.LiveFeedback
 import il.ac.huji.buzzer.ble.Link
 import il.ac.huji.buzzer.ble.SensorPoint
 import il.ac.huji.buzzer.ble.SleeveConnection
@@ -610,8 +610,8 @@ private fun RecordingPanel(
         Stat("Samples", count(remember(elapsedMs) { samples }), Modifier.weight(1f))
         Stat("Lost", number(lostPercent(state)), Modifier.weight(1f), unit = "%")
     }
-    if (counts.reference < MadeAverage.MIN_SHOTS) {
-        Body("Mark ${MadeAverage.MIN_SHOTS} made shots and the app compares the next ones with them. So far ${counts.reference}.")
+    if (counts.reference < LiveFeedback.MIN_MADE) {
+        Body("Mark ${LiveFeedback.MIN_MADE} made shots and the app compares the next ones with them. So far ${counts.reference}.")
     }
 }
 

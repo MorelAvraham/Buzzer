@@ -124,18 +124,19 @@ GitHub runs the tests of a part for every pull request that changes it.
 | See why something was decided | [Decision log](docs/decisions.md) |
 | Change the code | [CONTRIBUTING.md](CONTRIBUTING.md) |
 
-## Goals
+## What we measure
 
-These are targets, not results. Nothing has been measured on our own shots yet.
+We decide before a test what we count and what we check it against. Then we report the number that comes out, also when it is bad. The goals of the Milestone 1 report are not used any more. Nothing has been measured on our own shots yet.
 
-| Measure | Minimum | Target |
-|---|---|---|
-| Shots found by the sleeve | 90% | 97% |
-| Release time, error against slow motion video | 50 ms | 20 ms |
-| Release height, error | 10 cm | 5 cm |
-| Made or missed, correct | 90% | 97% |
-| Elbow angle, error | 10 degrees | 5 degrees |
-| Stage 2, from the release to the vibration | 1 s | 0.5 s |
+| Measure | Checked against | What we report | Result |
+|---|---|---|---|
+| Made or missed | A person who writes down 100 shots | Share that is right, made and missed apart | Not measured |
+| Release height | A tape measure | Error in cm | Not measured |
+| Release time | Slow motion video | Error in ms | Not measured |
+| Shots found by the sleeve | Shots counted in the video, 300 shots | Share found, and how many were made up | Not measured |
+| Elbow angle | A goniometer | Error in degrees | Not measured |
+| From the release to the vibration | Slow motion video | Time in ms | Not measured |
+| Does the vibration help | The same player without vibration | Made shots with and without | Not measured |
 
 - [x] The project changes to basketball shooting (November 2026)
 - [x] Milestone 1, preliminary report (17 November 2026)

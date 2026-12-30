@@ -12,6 +12,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.StringWriter
+import java.util.Random
 import kotlin.math.exp
 import kotlin.math.roundToInt
 
@@ -45,7 +46,7 @@ class LiveFeedbackTest {
         play(i * 4.0, i * 4.0 + 4, listOfNotNull(forearm?.let { SensorPoint.FOREARM to it }, SensorPoint.HAND to hand).toMap()).single()
 
     private fun usual(n: Int, forearm: Double? = null) = repeat(n) {
-        val s = shot(it, 800.0 + 10 * it, forearm?.plus(5 * it))
+        val s = shot(it, 800.0 + 5 * it, forearm?.plus(3 * it))
         assertNull(s.difference)
         assertTrue(live.mark(true, s.decidedMs + 1_500))
     }
@@ -55,32 +56,47 @@ class LiveFeedbackTest {
         val s = shot(0, 800.0)
         assertEquals(2_000_000.0, s.peakUs.toDouble(), 5_000.0)
         assertEquals(800f, s.speeds.getValue(SensorPoint.HAND), 5f)
-        // The wait to be sure and one packet. The target for the whole way to the motor is 500 ms.
+        // The wait to be sure and one packet.
         assertTrue(s.decidedMs - s.peakUs / 1000.0 in 120.0..180.0)
         assertTrue(play(4.0, 8.0, mapOf(SensorPoint.HAND to 200.0)).isEmpty())
     }
 
     @Test
-    fun saysNothingBeforeThereAreFiveMadeShots() {
-        usual(4)
-        assertNull(shot(4, 1_500.0).difference)
+    fun saysNothingBeforeThereAreTenMadeShots() {
+        usual(9)
+        assertNull(shot(9, 1_500.0).difference)
     }
 
     @Test
     fun saysWhichPointMovedDifferently() {
-        usual(5, forearm = 400.0)
-        assertNull(shot(5, 820.0, 410.0).difference)
-        assertEquals(Difference(SensorPoint.HAND, faster = true), shot(6, 1_100.0, 410.0).difference)
-        assertEquals(Difference(SensorPoint.FOREARM, faster = false), shot(7, 820.0, 200.0).difference)
+        usual(10, forearm = 400.0)
+        assertNull(shot(10, 820.0, 410.0).difference)
+        assertEquals(Difference(SensorPoint.HAND, faster = true), shot(11, 1_100.0, 410.0).difference)
+        assertEquals(Difference(SensorPoint.FOREARM, faster = false), shot(12, 820.0, 200.0).difference)
+    }
+
+    /** Shots that only differ by chance. The rule has to stay quiet for most of them, also with three points. */
+    @Test
+    fun rarelyNamesAPointInOrdinaryShots() {
+        val random = Random(1)
+        fun ordinary(i: Int): LiveShot {
+            val speeds = SensorPoint.entries.associateWith { (1_000 + 100 * random.nextGaussian()).toFloat() }
+            return LiveShot(i, 0, 0.0, speeds, 0, null, made = true)
+        }
+        val rounds = 20_000
+        val named = (1..rounds).count {
+            LiveFeedback.compare(ordinary(0).speeds, List(LiveFeedback.MIN_MADE, ::ordinary)) != null
+        }
+        assertEquals(0.055, named.toDouble() / rounds, 0.015)
     }
 
     @Test
     fun missedAndUnmarkedShotsAreNotTheReference() {
-        usual(5)
-        repeat(5) { live.mark(false, shot(5 + it, 1_400.0).decidedMs) }
-        shot(10, 1_400.0)
-        val s = shot(11, 1_400.0)
-        assertEquals(5, s.comparedWith)
+        usual(10)
+        repeat(5) { live.mark(false, shot(10 + it, 1_400.0).decidedMs) }
+        shot(15, 1_400.0)
+        val s = shot(16, 1_400.0)
+        assertEquals(10, s.comparedWith)
         assertEquals(Difference(SensorPoint.HAND, faster = true), s.difference)
     }
 
@@ -107,15 +123,15 @@ class LiveFeedbackTest {
 
     @Test
     fun writesOneRowForEachShot() {
-        usual(5)
-        val s = shot(5, 1_200.0)
+        usual(10)
+        val s = shot(10, 1_200.0)
         val out = StringWriter()
         live.writeCsv(out, ClockMapping(0.0, 1.0, 1, 0.0), setOf(s.number))
         val rows = out.toString().trim().lines()
         assertEquals(LiveFeedback.HEADER, rows[0])
-        assertEquals(7, rows.size)
+        assertEquals(12, rows.size)
         assertTrue(rows.all { it.count { c -> c == ',' } == 10 })
         assertTrue(rows[1].endsWith(",,,1,0,,,0"))
-        assertTrue(rows[6].endsWith(",,,,5,hand,faster,1"))
+        assertTrue(rows[11].endsWith(",,,,10,hand,faster,1"))
     }
 }

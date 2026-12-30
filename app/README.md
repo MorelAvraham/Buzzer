@@ -41,12 +41,12 @@ The bar at the bottom has five places. During a recording it is hidden, so a wro
 
 1. After every shot, a person beside the phone presses **Made** or **Missed**. **Undo** takes back the last mark. The marks are saved in `marks.csv` and the laptop analysis uses them. This also works without a sleeve.
 2. With a sleeve, the app finds every fast turn of the hand and takes the highest turning speed of each sensor point around it.
-3. After 5 made shots, each new shot is compared with them. If a point is more than 2 standard deviations from its usual speed, the app names the point that is furthest away.
+3. After 10 made shots, each new shot is compared with them. If a point is more than 3 standard deviations from its usual speed, the app names the point that is furthest away.
 4. Under **Record**, **More details**, choose **Vibrate when a shot differs**. Then the sleeve also vibrates at that point. This is off when the screen opens, because nobody has tried it on a player yet. That is U6.
 
 Every shot that was found is written to `feedback.csv`, also when the vibration is off, with the time of the peak and the time of the decision. In the tests the decision comes 120 to 180 ms after the peak. That is without the way over Bluetooth and without the motor, so it does not answer U5.
 
-The limits in `analysis/LiveFeedback.kt` are guesses. The comparison uses speeds and not joint angles, because the angles need a calibration and are computed on the laptop.
+The limits in `analysis/LiveFeedback.kt` are guesses. In a simulation of ordinary shots with three points, 5 made shots and 2 standard deviations named a point in a third of the shots. 10 and 3 name one in about 1 of 20. The price is that small differences are not named. The comparison uses speeds and not joint angles, because the angles need a calibration and are computed on the laptop.
 
 ## Design
 
@@ -125,11 +125,11 @@ If the sleeve is not connected, only the video is recorded and the summary says 
 4. Phone A: open **Record**, choose **Vibrate when a shot differs** under **More details**, and record a minute. Press **Made** after every snap. Every sixth snap is faster. After 5 marks the app should say so, and phone B should show the vibrate command.
 5. Open the session and check the files. Copy it to a laptop and run `python check_session.py` on the folder, see [analysis/README.md](../analysis/README.md).
 
-The fake data is made up: a still hand with a wrist snap every 4 seconds, and every sixth one faster. The fake board clock wraps about 95 s after phone B starts and runs 50 ppm fast, so a recording longer than that also tests the clock handling. When the link cannot keep up, phone B drops packets and the `seq` counter jumps, as the real board would. The packet code of the fake sleeve (`ble/SensorPacketEncoder.kt`, `fake/FakeSleeve.kt`) can serve as a reference for the firmware.
+The fake data is made up: a still hand with a wrist snap every 4 seconds, and every twelfth one faster. The app compares from 10 marks on. The fake board clock wraps about 95 s after phone B starts and runs 50 ppm fast, so a recording longer than that also tests the clock handling. When the link cannot keep up, phone B drops packets and the `seq` counter jumps, as the real board would. The packet code of the fake sleeve (`ble/SensorPacketEncoder.kt`, `fake/FakeSleeve.kt`) can serve as a reference for the firmware.
 
 ## Frame rate
 
-The plan is to film at 120 fps: at 30 fps a frame is 33 ms, and the target for the release time is 20 ms. Up to 60 fps the app uses the normal video mode. At 120 fps it uses the CameraX high speed mode, which not every phone has, with slow motion turned off, so the file keeps real time. The app measures the real frame rate of each file from the frame times, because a phone can deliver fewer frames than asked, for example in low light. It is shown after each recording and saved in `meta.json` as `measured_fps`, with `frame_gaps` for dropped or late frames.
+The plan is to film at 120 fps: at 30 fps a frame is 33 ms, so the release cannot be known better than that. Up to 60 fps the app uses the normal video mode. At 120 fps it uses the CameraX high speed mode, which not every phone has, with slow motion turned off, so the file keeps real time. The app measures the real frame rate of each file from the frame times, because a phone can deliver fewer frames than asked, for example in low light. It is shown after each recording and saved in `meta.json` as `measured_fps`, with `frame_gaps` for dropped or late frames.
 
 ## One clock
 

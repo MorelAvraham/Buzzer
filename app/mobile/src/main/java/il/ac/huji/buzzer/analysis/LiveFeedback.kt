@@ -33,7 +33,7 @@ data class LiveShot(
  * 1. A shot is a turn of the hand above [SnapDetector.THRESHOLD_DPS]. The app waits [SETTLE_US] after the highest
  *    value, to be sure that nothing higher follows.
  * 2. The measure is the highest turning speed of each sensor point in the [BEFORE_US] before that moment.
- * 3. A person marks the shots as made or missed. From [MadeAverage.MIN_SHOTS] made shots on, each new shot is compared
+ * 3. A person marks the shots as made or missed. From [MIN_MADE] made shots on, each new shot is compared
  *    with them. The point that is furthest from its usual speed is the answer, if it is further than [LIMIT].
  *
  * All the numbers are guesses until there are real sessions. A pass can look like a shot. A shot that differs is
@@ -137,18 +137,27 @@ class LiveFeedback {
         const val BEFORE_US = 400_000L
         const val MARK_MS = 8_000.0
 
-        /** How far from usual a point has to be, in standard deviations of the made shots. */
-        const val LIMIT = 2.0
+        /**
+         * Made shots that are needed before the first comparison, and how far from usual a point has to be, in standard
+         * deviations of the made shots.
+         *
+         * They belong together. The spread of a few shots is not known well, and with three points there are three
+         * chances to be far from usual. In a simulation of ordinary shots, 5 made shots and a limit of 2 named a point in
+         * a third of them. 10 and 3 name one in about 1 of 20. The price is that small differences are not named.
+         * Real sessions have to show if this is right.
+         */
+        const val MIN_MADE = 10
+        const val LIMIT = 3.0
 
         /** The spread of a few shots can be small by chance, so it is never taken as less than 5 % of the speed. */
         const val LEAST_SPREAD = 0.05
         private const val KEEP_US = 1_000_000L
 
         fun compare(speeds: Map<SensorPoint, Float>, usual: List<LiveShot>): Difference? {
-            if (usual.size < MadeAverage.MIN_SHOTS) return null
+            if (usual.size < MIN_MADE) return null
             return speeds.mapNotNull { (point, speed) ->
                 val made = usual.mapNotNull { it.speeds[point]?.toDouble() }
-                if (made.size < MadeAverage.MIN_SHOTS) return@mapNotNull null
+                if (made.size < MIN_MADE) return@mapNotNull null
                 val mean = made.average()
                 val spread = sqrt(made.sumOf { (it - mean) * (it - mean) } / (made.size - 1)).coerceAtLeast(LEAST_SPREAD * mean)
                 if (spread <= 0) null else Difference(point, speed > mean) to abs(speed - mean) / spread

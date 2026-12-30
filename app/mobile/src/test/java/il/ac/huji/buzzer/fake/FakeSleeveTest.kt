@@ -77,7 +77,7 @@ class FakeSleeveTest {
         val dps = { tUs: Long -> m.sample(tUs).gz * 0.07 }
         assertEquals(800.0, dps(2_000_000), 10.0) // middle of the first period
         assertEquals(800.0, dps(6_000_000), 10.0)
-        assertEquals(1_200.0, dps(22_000_000), 15.0) // every sixth is faster
+        assertEquals(1_200.0, dps(46_000_000), 15.0) // every twelfth is faster
         assertTrue(dps(0) < 20.0)
     }
 
