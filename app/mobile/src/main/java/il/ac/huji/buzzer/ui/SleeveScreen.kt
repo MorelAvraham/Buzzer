@@ -294,11 +294,14 @@ fun linkQuality(state: SleeveState, silent: Boolean): Pair<String, Tone> {
  * True if the sleeve should be sending but nothing came for [SleeveConnection.SILENT_AFTER_MS].
  * The link can stay up while the sleeve has stopped, and then the last numbers would look fine for ever.
  */
-fun dataIsSilent(state: SleeveState, nowMs: Double): Boolean {
-    if (state.link != Link.CONNECTED || !state.streaming) return false
-    val last = state.lastPacketMs ?: return false
-    return nowMs - last > SleeveConnection.SILENT_AFTER_MS
-}
+fun dataIsSilent(state: SleeveState, nowMs: Double): Boolean =
+    il.ac.huji.buzzer.ble.StreamWatch.isSilent(
+        connected = state.link == Link.CONNECTED,
+        streaming = state.streaming,
+        lastPacketMs = state.lastPacketMs,
+        streamingSinceMs = state.streamingSinceMs,
+        nowMs = nowMs,
+    )
 
 /** The phone clock, read a few times a second while [ticking], so a screen can notice that time passes. */
 @Composable

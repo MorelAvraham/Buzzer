@@ -44,7 +44,9 @@ class SessionMetaTest {
         assertTrue(json.contains("\"clock_offset_ms\": 1234.500000"))
         assertTrue(json.contains("\"first_frame_sure\": true"))
         assertTrue(json.contains("\"vibration\": false"))
-        assertEquals(34, Regex("^  \"", RegexOption.MULTILINE).findAll(json).count())
+        assertTrue(json.contains("\"clock_check\": null"))
+        assertTrue(meta.copy(clockCheck = "skipped").toJson().contains("\"clock_check\": \"skipped\""))
+        assertEquals(35, Regex("^  \"", RegexOption.MULTILINE).findAll(json).count())
     }
 
     @Test

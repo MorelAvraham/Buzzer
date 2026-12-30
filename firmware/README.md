@@ -91,7 +91,7 @@ What you should see in the log:
 2. A line every second with about 120 samples per second. With the sensor lying still, the length of the three accelerometer values together is about 1 g and the gyroscope is close to 0.
 3. Turn the sensor over. The axis that points up changes, and the gyroscope moves while you turn.
 
-Then in the app open **Sleeve**, press **Find the sleeve**, connect to "Buzzer sleeve" and look at the live data.
+Then in the app open **Sleeve**, press **Find the sleeve**, connect to "Buzzer sleeve" and look at the live data. After a disconnect the board starts advertising again. On connect it asks for a 15 to 30 ms connection interval (an estimate for 240 samples per second).
 
 | Light on the board | Meaning |
 |---|---|

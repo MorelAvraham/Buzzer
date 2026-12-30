@@ -109,6 +109,7 @@ class SleeveScreenTest {
     fun theSleeveThatWasFoundStaysOnTheScreenAfterTheSearch() {
         show()
         rule.onNodeWithText("Find the sleeve").performClick()
+        shadowOf(adapter.getRemoteDevice(address)).setName("Buzzer sleeve")
         shadowOf(adapter.bluetoothLeScanner).scanCallbacks.single()
             .onScanResult(ScanSettings.CALLBACK_TYPE_ALL_MATCHES, ScanResult(adapter.getRemoteDevice(address), null, -58, 0L))
         idle()

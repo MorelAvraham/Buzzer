@@ -88,11 +88,12 @@ import il.ac.huji.buzzer.ui.theme.steady
 private const val TAP_REMINDER_MS = 6_000L
 
 /** Why the Start button cannot be used yet, in the order the person can do something about it. Null if it can. */
-fun startBlocker(playerOk: Boolean, camera: CameraState, enoughSpace: Boolean): String? = when {
+fun startBlocker(playerOk: Boolean, camera: CameraState, enoughSpace: Boolean, clockReady: Boolean = true): String? = when {
     camera == CameraState.FAILED -> "The camera did not start. Try again above."
     camera != CameraState.READY -> "Starting the camera"
     !enoughSpace -> "Not enough free space for a video. Share and delete old sessions first."
     !playerOk -> "Add a player code to start."
+    !clockReady -> "Finish the clock check and the tap test first."
     else -> null
 }
 
@@ -139,6 +140,7 @@ fun RecordScreen(
     var rateHz by rememberSaveable { mutableIntStateOf(last.sensorRateHz) }
     var vibrate by rememberSaveable { mutableStateOf(false) }
     var more by rememberSaveable { mutableStateOf(false) }
+    var clockRetry by remember { mutableIntStateOf(0) }
 
     var elapsedMs by remember { mutableLongStateOf(0L) }
     /** Goes up with every mark, so that the counts change at once and not with the next tick of the clock. */
@@ -212,8 +214,25 @@ fun RecordScreen(
         LaunchedEffect(rotation, state.camera) { if (!state.running) vm.setVideoRotation(rotation) }
     }
 
+    val sleeveConnected = sleeveState.link == Link.CONNECTED
+    val clockTap = rememberClockTap(
+        sleeve, sleeveConnected, phase == RecordPhase.SETUP, rateHz, clockRetry,
+    )
+    // A new link, a new try or a new recording asks again.
+    var clockSkipped by remember(sleeveConnected, clockRetry, phase == RecordPhase.SETUP) { mutableStateOf(false) }
+    val clockReady = !sleeveConnected || clockTap.passed || clockSkipped
+    DisposableEffect(Unit) {
+        onDispose {
+            val p = vm.state.value.phase
+            if (p != RecordPhase.RECORDING && p != RecordPhase.SAVING) sleeve.stopStreaming()
+        }
+    }
+    LaunchedEffect(phase) {
+        sleeve.sessionHold = phase == RecordPhase.RECORDING || phase == RecordPhase.SAVING
+    }
+
     val player = SessionName.normalisePlayer(playerText)
-    val blocker = startBlocker(player != null, state.camera, SessionFolders.enoughToStart(free, fps))
+    val blocker = startBlocker(player != null, state.camera, SessionFolders.enoughToStart(free, fps), clockReady)
     fun start() {
         val form = SessionForm(
             player = player ?: return,
@@ -225,6 +244,7 @@ fun RecordScreen(
             frameRate = fps,
             sensorRateHz = rateHz,
             vibrate = vibrate,
+            clockCheck = if (!sleeveConnected) null else if (clockTap.passed) "passed" else "skipped",
         )
         if (vm.start(form, sleeve)) {
             haptics.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -250,6 +270,7 @@ fun RecordScreen(
                     }
                 }
                 SleeveLine(sleeveState, onOpenSleeve)
+                if (sleeveConnected) ClockTapPanel(clockTap, clockSkipped, onSkip = { clockSkipped = true }) { clockRetry++ }
                 Panel {
                     PanelTitle("Player and shots")
                     Field(

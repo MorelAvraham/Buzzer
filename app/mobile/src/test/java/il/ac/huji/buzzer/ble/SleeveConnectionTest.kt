@@ -65,6 +65,8 @@ class SleeveConnectionTest {
         // The same reply again has no request left to match.
         c.onNotification(BuzzerGatt.STATUS, reply, 5_020.0)
         assertEquals(1, rec.pings.size)
+        assertEquals(1, c.snapshotPings().size)
+        assertEquals(5_000.25, c.snapshotPings()[0].phoneSendMs, 1e-9)
     }
 
     @Test

@@ -129,6 +129,15 @@ static int on_gap(struct ble_gap_event *event, void *arg)
         ESP_LOGI(TAG, "a phone connected");
         // Longer packets on the air, so one notification is one packet.
         ble_gap_set_data_len(connection, 251, 2120);
+        // 15 to 30 ms, no slave latency, 4 s supervision. Short enough for 240 Hz, long enough
+        // that a missed event does not drop the link. The phone may refuse; the link still works.
+        struct ble_gap_upd_params conn = {
+            .itvl_min = 12,
+            .itvl_max = 24,
+            .latency = 0,
+            .supervision_timeout = 400,
+        };
+        ble_gap_update_params(connection, &conn);
         return 0;
     case BLE_GAP_EVENT_DISCONNECT:
         ESP_LOGI(TAG, "the phone disconnected, reason 0x%x", event->disconnect.reason);

@@ -37,6 +37,8 @@ data class SessionMeta(
     val clockOffsetMs: Double?,
     val clockRate: Double?,
     val clockWorstRoundTripMs: Double?,
+    /** The check before the recording: passed, skipped, or null if the sleeve was not recorded. */
+    val clockCheck: String? = null,
     val firmwareVersion: String? = null,
     val sleeveVersion: String? = null,
     /** How often the link to the sleeve dropped during the session. Null if the sleeve was not recorded. */
@@ -85,6 +87,7 @@ data class SessionMeta(
             "clock_offset_ms" to clockOffsetMs,
             "clock_rate" to clockRate,
             "clock_worst_round_trip_ms" to clockWorstRoundTripMs,
+            "clock_check" to clockCheck,
         )
         return fields.joinToString(",\n", "{\n", "\n}\n") { (k, v) -> "  \"$k\": ${value(v)}" }
     }

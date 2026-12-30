@@ -11,6 +11,12 @@ class BoardClockUnwrapper {
     private var wraps = 0L
     private var last: Long? = null
 
+    /** Starts a new time line, for example after the board restarts. */
+    fun reset() {
+        wraps = 0L
+        last = null
+    }
+
     /** [raw] is 0 to 2^32 - 1. Returns microseconds on the continuous board time line. */
     fun unwrap(raw: Long): Long {
         require(raw in 0..MAX) { "board time $raw is not a 32-bit value" }
