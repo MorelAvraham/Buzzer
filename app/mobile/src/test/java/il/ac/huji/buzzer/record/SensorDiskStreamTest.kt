@@ -188,4 +188,56 @@ class SensorDiskStreamTest {
         stream.finish(mapping)
         assertTrue(started.await(1, TimeUnit.SECONDS))
     }
+
+    /** Half an hour at 240 Hz. The end of a long recording once ran into a time limit, and the file was deleted. */
+    @Test
+    fun aLongRecordingIsWholeAfterTheStop() {
+        val file = tmp.newFile("hand.csv")
+        val stream = SensorDiskStream(file)
+        val n = 30 * 60 * 240
+        for (i in 0 until n) stream.append(i * 4_167L, sample(1), mapping)
+        assertEquals(mapping, stream.finish(mapping))
+        assertNull(stream.lastError)
+        assertEquals(n + 1, file.useLines { it.count() })
+        assertFalse(File(file.parentFile, "hand.csv.part").exists())
+    }
+
+    @Test
+    fun ifTheNewTimesCannotBeWrittenTheRecordingStays() {
+        val file = tmp.newFile("hand.csv")
+        // A folder that is not empty is in the way of the new file.
+        File(tmp.root, "hand.csv.part/x").mkdirs()
+        val stream = SensorDiskStream(file)
+        stream.append(2_000_000, sample(1), mapping)
+        stream.append(2_001_000, sample(2), mapping)
+        val later = mapping.copy(offsetMs = 4_010.0)
+        assertEquals(later, stream.finish(later))
+        assertNotNull(stream.lastError)
+        assertEquals(3, rows(file).size)
+        assertEquals("6005.000", rows(file)[1].substringBefore(','))
+    }
+
+    @Test
+    fun samplesBeforeTheFirstPingGetAPhoneTimeToo() {
+        val decoder = il.ac.huji.buzzer.ble.SensorPacketDecoder
+        val rec = SensorRecording(il.ac.huji.buzzer.ble.SensorPoint.HAND)
+        val file = tmp.newFile("hand.csv")
+        rec.startStreaming(file)
+        rec.addPacket(decoder.decode(il.ac.huji.buzzer.ble.TestPackets.encode(seq = 0, t0Us = 2_000_000, n = 2, dtUs = 1_000)))
+        rec.flushStreaming()
+        assertEquals(1, rows(file).size)
+        rec.addPing(5_000.0, 5_010.0, 1_000_000)
+        rec.flushStreaming()
+        assertEquals(listOf("6005.000", "6006.000"), rows(file).drop(1).map { it.substringBefore(',') })
+        assertNotNull(rec.finishStreaming())
+        assertEquals(3, rows(file).size)
+    }
+
+    @Test
+    fun millisecondsLookLikeTheFormatOfJava() {
+        for (v in listOf(0.0, 0.0004, 0.9996, 1.5, 12.0456, 123_456_789.1239, -0.0001, -3.25, -1_000.0006)) {
+            val java = String.format(java.util.Locale.ROOT, "%.3f", v)
+            assertEquals(if (java == "-0.000") "0.000" else java, SensorRecording.formatMs(v))
+        }
+    }
 }

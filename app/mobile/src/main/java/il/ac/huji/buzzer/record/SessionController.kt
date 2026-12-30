@@ -204,13 +204,13 @@ class SessionController(
 
         var mapping: il.ac.huji.buzzer.sync.ClockMapping? = null
         if (sensor != null) {
-            sensor.diskError?.let { warnings.add("The hand sensor file could not be written during the recording: $it") }
             if (sensor.sampleCount == 0) {
                 sensor.finishStreaming()
                 File(run.folder, run.name.file("hand", "csv")).delete()
                 warnings.add("No sensor samples arrived. hand.csv was not written.")
             } else {
                 mapping = sensor.finishStreaming()
+                sensor.diskError?.let { warnings.add("The hand sensor file may not be complete: $it") }
                 if (mapping == null) {
                     File(run.folder, run.name.file("hand", "csv")).delete()
                     warnings.add("No time ping reply arrived, so the sensor times cannot be put on the phone clock. hand.csv was not written.")
@@ -222,9 +222,9 @@ class SessionController(
         if (mapping != null) points.add("hand")
         for (other in run.others) {
             val kind = if (other.point == SensorPoint.FOREARM) "forearm" else "upper"
-            other.diskError?.let { warnings.add("The $kind sensor file could not be written during the recording: $it") }
             val file = File(run.folder, run.name.file(kind, "csv"))
             val written = other.sampleCount > 0 && other.finishStreaming() != null
+            other.diskError?.let { warnings.add("The $kind sensor file may not be complete: $it") }
             if (written) points.add(kind) else file.delete()
         }
 

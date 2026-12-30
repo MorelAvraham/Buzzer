@@ -10,6 +10,7 @@ import il.ac.huji.buzzer.sync.Ping
 import java.io.File
 import java.io.Writer
 import java.util.Locale
+import kotlin.math.abs
 
 /**
  * Collects the samples of one sensor point during a recording, on the board clock.
@@ -27,10 +28,18 @@ class SensorRecording(val point: SensorPoint) {
     private var samples = 0
     private var stream: SensorDiskStream? = null
     private var pendingFile: File? = null
+    private var mapping: ClockMapping? = null
+
+    /** Samples that came before the first ping. They wait here, because their phone time is not known yet. */
+    private val early = ArrayList<Pair<Long, ScaledSample>>()
 
     val sampleCount: Int @Synchronized get() = samples
     val pingCount: Int @Synchronized get() = pings.size
-    val diskError: String? get() = stream?.lastError
+
+    /** What went wrong with the file, also after [finishStreaming]. */
+    var diskError: String? = null
+        get() = stream?.lastError ?: field
+        private set
 
     /** Opens [file] and writes every later sample to it while the session runs. */
     @Synchronized
@@ -53,14 +62,14 @@ class SensorRecording(val point: SensorPoint) {
     fun addPacket(packet: SensorPacket) {
         if (packet.point != point) return
         val t0 = unwrapper.unwrap(packet.t0Us)
-        val mapping = ClockSync.fit(pings)
         if (stream == null) pendingFile?.let { startStreaming(it) }
         val disk = stream
         for (i in packet.samples.indices) {
             val t = t0 + i.toLong() * packet.dtUs
             val sample = packet.scaled(i)
             samples++
-            if (disk != null) disk.append(t, sample, mapping)
+            if (disk != null && mapping == null) early.add(t to sample)
+            else if (disk != null) disk.append(t, sample, mapping)
             else {
                 times.add(t)
                 values.add(sample)
@@ -72,10 +81,19 @@ class SensorRecording(val point: SensorPoint) {
     @Synchronized
     fun addPing(phoneSendMs: Double, phoneReceiveMs: Double, boardUsRaw: Long) {
         pings.add(Ping(phoneSendMs, phoneReceiveMs, unwrapper.unwrap(boardUsRaw)))
+        // Once per ping and not once per packet: the fit takes longer the longer the session is.
+        mapping = ClockSync.fit(pings)
+        writeEarly()
+    }
+
+    private fun writeEarly() {
+        val disk = stream ?: return
+        for ((t, sample) in early) disk.append(t, sample, mapping)
+        early.clear()
     }
 
     @Synchronized
-    fun clockMapping(): ClockMapping? = ClockSync.fit(pings)
+    fun clockMapping(): ClockMapping? = mapping
 
     /**
      * Writes the samples as CSV, columns as in data/README.md, sorted by time.
@@ -95,13 +113,15 @@ class SensorRecording(val point: SensorPoint) {
 
     /**
      * Closes the live file and rewrites it with the clock fit of the whole session.
-     * Returns the mapping, or null if the file was not written.
+     * Returns the mapping, or null if there is no file. If [diskError] is set, the file is there but not complete.
      */
     @Synchronized
     fun finishStreaming(): ClockMapping? {
         val disk = stream ?: return clockMapping()
+        val used = disk.finish(mapping)
         stream = null
-        return disk.finish(clockMapping())
+        diskError = disk.lastError
+        return used
     }
 
     /** Flushes samples that are already queued, without ending the recording. */
@@ -112,12 +132,18 @@ class SensorRecording(val point: SensorPoint) {
     companion object {
         const val HEADER = "t_ms,ax,ay,az,gx,gy,gz,board_us"
 
+        /** Milliseconds with three decimals. The same text as "%.3f", without its cost. */
+        fun formatMs(ms: Double): String {
+            val us = Math.round(abs(ms) * 1000)
+            return (if (ms < 0 && us > 0) "-" else "") + us / 1000 + "." + (us % 1000).toString().padStart(3, '0')
+        }
+
         /** One CSV row. Locale.ROOT so the decimal point is always "." whatever the phone language is. */
         fun formatRow(tMs: Double, s: ScaledSample, boardUs: Long): String =
             String.format(
                 Locale.ROOT,
-                "%.3f,%.4f,%.4f,%.4f,%.3f,%.3f,%.3f,%d\n",
-                tMs, s.ax, s.ay, s.az, s.gx, s.gy, s.gz, boardUs,
+                "%s,%.4f,%.4f,%.4f,%.3f,%.3f,%.3f,%d\n",
+                formatMs(tMs), s.ax, s.ay, s.az, s.gx, s.gy, s.gz, boardUs,
             )
     }
 }

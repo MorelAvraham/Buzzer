@@ -115,7 +115,7 @@ If the sleeve is not connected, only the video is recorded and the summary says 
 | A permission was refused twice | Android no longer asks, so the button opens the app settings. The app guesses this from an answer that comes in under 0.4 seconds, see `ui/Common.kt` |
 | Android builds the screen again (the font size or the language of the phone changes) | The place in the app, the form and a saved summary stay |
 | Android closes the app in the background while it is not recording | The place in the app and the form come back. A summary that was on the screen does not, the session itself is under **Sessions** |
-| The app is killed in the middle of a recording | The sensor files are written while the session runs and flushed about every second, so `hand.csv` keeps the samples up to that moment. Phone times in that partial file use the clock fit so far. A normal stop rewrites them with the fit of the whole session. The MP4 file of that session can still be broken |
+| The app is killed in the middle of a recording | The sensor files are written while the session runs and flushed about every second, so `hand.csv` keeps the samples up to that moment. Phone times in that partial file use the clock fit so far. A normal stop puts in the times of the whole session. If that fails, the partial file stays and the summary says so. The MP4 file of that session can still be broken |
 
 ## Test with two phones, before the sleeve exists
 
