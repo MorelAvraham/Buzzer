@@ -109,11 +109,13 @@ class SessionController(
         val run = active ?: return
         run.marks.add(phoneMs, made)
         run.given.add(run.feedback?.mark(made, phoneMs) == true)
+        runCatching { run.marks.writeTo(File(run.folder, run.name.file("marks", "csv"))) }
     }
 
     fun undoMark() {
         val run = active ?: return
         if (run.marks.undo() && run.given.removeLastOrNull() == true) run.feedback?.undoMark()
+        runCatching { run.marks.writeTo(File(run.folder, run.name.file("marks", "csv"))) }
     }
 
     /** Starts a session. A second call while one is running does nothing and returns false. */
@@ -131,6 +133,11 @@ class SessionController(
             if (sensor != null) LiveFeedback() else null, sleeve.state.value.drops,
         )
         if (sensor != null) {
+            sensor.startStreaming(File(folder, name.file("hand", "csv")))
+            for (other in others) {
+                val kind = if (other.point == SensorPoint.FOREARM) "forearm" else "upper"
+                other.prepareStreaming(File(folder, name.file(kind, "csv")))
+            }
             sleeve.listener = object : SleeveListener {
                 private val all = others + sensor
                 override fun onPacket(packet: SensorPacket, phoneMs: Double) {
@@ -148,6 +155,7 @@ class SessionController(
             }
             sleeve.startStreaming(form.sensorRateHz)
         }
+        writeMeta(run, result = null, mapping = null, points = emptyList(), drops = null)
         active = run
 
         video.start(File(folder, name.file("video", "mp4")), File(folder, name.file("frametimes", "csv"))) { result ->
@@ -155,6 +163,8 @@ class SessionController(
             val summary = try {
                 finish(run, result)
             } catch (e: Exception) {
+                runCatching { run.sensor?.finishStreaming() }
+                run.others.forEach { runCatching { it.finishStreaming() } }
                 active = null
                 SessionSummary(
                     run.folder, run.folder.listFiles()?.sortedBy { it.name } ?: emptyList(), result, 0, 0,
@@ -197,12 +207,14 @@ class SessionController(
         var mapping: il.ac.huji.buzzer.sync.ClockMapping? = null
         if (sensor != null) {
             if (sensor.sampleCount == 0) {
+                sensor.finishStreaming()
+                File(run.folder, run.name.file("hand", "csv")).delete()
                 warnings.add("No sensor samples arrived. hand.csv was not written.")
             } else {
-                val file = File(run.folder, run.name.file("hand", "csv"))
-                mapping = file.bufferedWriter().use { sensor.writeCsv(it) }
+                mapping = sensor.finishStreaming()
+                sensor.diskError?.let { warnings.add("The hand sensor file may not be complete: $it") }
                 if (mapping == null) {
-                    file.delete()
+                    File(run.folder, run.name.file("hand", "csv")).delete()
                     warnings.add("No time ping reply arrived, so the sensor times cannot be put on the phone clock. hand.csv was not written.")
                 }
             }
@@ -210,20 +222,46 @@ class SessionController(
 
         val points = mutableListOf<String>()
         if (mapping != null) points.add("hand")
-        for (other in run.others.filter { it.sampleCount > 0 }) {
+        for (other in run.others) {
             val kind = if (other.point == SensorPoint.FOREARM) "forearm" else "upper"
             val file = File(run.folder, run.name.file(kind, "csv"))
-            if (file.bufferedWriter().use { other.writeCsv(it) } != null) points.add(kind) else file.delete()
+            val written = other.sampleCount > 0 && other.finishStreaming() != null
+            other.diskError?.let { warnings.add("The $kind sensor file may not be complete: $it") }
+            if (written) points.add(kind) else file.delete()
         }
 
         if (run.marks.made + run.marks.missed > 0) {
-            File(run.folder, run.name.file("marks", "csv")).bufferedWriter().use { run.marks.writeCsv(it) }
+            run.marks.writeTo(File(run.folder, run.name.file("marks", "csv")))
+        } else {
+            File(run.folder, run.name.file("marks", "csv")).delete()
         }
         val clock = mapping
         if (clock != null && run.feedback?.shots?.isNotEmpty() == true) {
             File(run.folder, run.name.file("feedback", "csv")).bufferedWriter().use { run.feedback.writeCsv(it, clock, run.vibrated) }
         }
 
+        writeMeta(run, result, mapping, points, drops)
+
+        active = null
+        return SessionSummary(
+            folder = run.folder,
+            files = run.folder.listFiles()?.sortedBy { it.name } ?: emptyList(),
+            video = result,
+            sensorSamples = sensor?.sampleCount ?: 0,
+            clockPings = sensor?.pingCount ?: 0,
+            warnings = warnings,
+        )
+    }
+
+    /** Writes meta.json. [result] is null at the start of the session, when the video is not finished yet. */
+    private fun writeMeta(
+        run: Active,
+        result: VideoResult?,
+        mapping: il.ac.huji.buzzer.sync.ClockMapping?,
+        points: List<String>,
+        drops: Int?,
+    ) {
+        val sensor = run.sensor
         val stats = sleeve.state.value
         val meta = SessionMeta(
             session = run.name.base,
@@ -238,12 +276,12 @@ class SessionController(
             notes = run.form.notes,
             appVersion = appVersion(),
             frameRate = run.form.frameRate,
-            timestampSource = result.timestampSource,
-            videoFrames = result.videoFrames,
-            matchedFrames = result.matchedFrames,
-            measuredFps = result.measuredFps,
-            frameGaps = result.longGaps,
-            firstFrameSure = result.startSure,
+            timestampSource = result?.timestampSource ?: "unknown",
+            videoFrames = result?.videoFrames ?: 0,
+            matchedFrames = result?.matchedFrames ?: 0,
+            measuredFps = result?.measuredFps,
+            frameGaps = result?.longGaps ?: 0,
+            firstFrameSure = result?.startSure ?: true,
             sleeveAddress = if (sensor != null) stats.address else null,
             sensorRateHz = if (sensor != null) run.form.sensorRateHz else null,
             sensorSamples = sensor?.sampleCount ?: 0,
@@ -261,16 +299,6 @@ class SessionController(
             clockWorstRoundTripMs = mapping?.worstRoundTripMs,
         )
         File(run.folder, run.name.file("meta", "json")).writeText(meta.toJson())
-
-        active = null
-        return SessionSummary(
-            folder = run.folder,
-            files = run.folder.listFiles()?.sortedBy { it.name } ?: emptyList(),
-            video = result,
-            sensorSamples = sensor?.sampleCount ?: 0,
-            clockPings = sensor?.pingCount ?: 0,
-            warnings = warnings,
-        )
     }
 
     private fun appVersion(): String =

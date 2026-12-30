@@ -1,5 +1,6 @@
 package il.ac.huji.buzzer.record
 
+import java.io.File
 import java.io.Writer
 import java.util.Locale
 
@@ -30,6 +31,16 @@ class ShotMarks {
         out.write("$HEADER\n")
         for (m in marks) out.write(String.format(Locale.ROOT, "%.1f,%d\n", m.tMs, if (m.made) 1 else 0))
         out.flush()
+    }
+
+    /** Writes the marks file now, so a crash does not lose the presses of this session. */
+    @Synchronized
+    fun writeTo(file: File) {
+        if (marks.isEmpty()) {
+            file.delete()
+            return
+        }
+        file.bufferedWriter().use { writeCsv(it) }
     }
 
     companion object {
