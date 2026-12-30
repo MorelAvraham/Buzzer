@@ -65,9 +65,10 @@ def imu_plot(sensors, shots, title="Hand sensor"):
         f'<text x="{left}" y="{H - 8}">{(t0) / 1000:.1f} s</text>',
         f'<text x="{W - right}" y="{H - 8}" text-anchor="end">{(t1) / 1000:.1f} s</text>',
     ]
-    if shots is not None and len(shots) and "release_t_ms" in shots.columns:
+    when = "release_t_ms" if shots is not None and "release_t_ms" in shots.columns else "snap_t_ms"
+    if shots is not None and len(shots) and when in shots.columns:
         for r in shots.itertuples():
-            x = X(float(r.release_t_ms))
+            x = X(float(getattr(r, when)))
             made = getattr(r, "made", np.nan)
             colour = "var(--made)" if made == 1 else ("var(--missed)" if made == 0 else "var(--ink-2)")
             parts.append(
@@ -160,7 +161,7 @@ def demo_shot_table(shots):
     if shots is None or not len(shots):
         return "<p>No shots were found.</p>"
     cols = [c for c in (
-        "release_t_ms", "made", "gyro_peak_dps", "release_angle_deg", "release_height_m",
+        "release_t_ms", "snap_t_ms", "made", "gyro_peak_dps", "release_angle_deg", "release_height_m",
         "release_speed_ms", "entry_angle_deg", "past_rim_centre_m",
     ) if c in shots.columns]
     head = "".join(f"<th>{html.escape(c)}</th>" for c in cols)
@@ -252,7 +253,8 @@ def page(session, analysis, sync, title):
             )
 
     parts.append("<h2>IMU signals and shot markers</h2>")
-    parts.append("<p class='quiet'>Dashed lines are the shots. Blue is made, orange is missed, grey is unmarked.</p>")
+    line = "the release" if "release_t_ms" in shots.columns else "the fastest turn of the hand, not the release"
+    parts.append(f"<p class='quiet'>A dashed line is {line}. Blue is made, orange is missed, grey is unmarked.</p>")
     parts.append(imu_plot(session.sensors, shots))
 
     parts.append("<h2>Clock sync quality</h2>")

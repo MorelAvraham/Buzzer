@@ -103,5 +103,20 @@ def test_sensor_only_session_without_frames(tmp_path):
     result = run(folder, out=tmp_path / "sensor", no_video=True)
     summary = result["summary"]
     assert summary["shots_from"] == "hand sensor"
+    # Without a video nobody knows the release, so no number may look like one.
+    for shot in summary["shots"]:
+        assert "snap_t_ms" in shot and not [k for k in shot if "release" in k]
+    assert "fastest turn of the hand, not the release" in result["report"].read_text()
     assert summary["shots_found"] == 3
     assert summary["made"] == 2
+
+
+def test_a_note_does_not_turn_a_recording_into_sample_data(tmp_path):
+    folder = tmp_path / "real"
+    shutil.copytree(SAMPLE, folder)
+    (folder / "SAMPLE.txt").unlink()
+    path = next(folder.glob("*_meta.json"))
+    meta = json.loads(path.read_text())
+    del meta["sample_data"]
+    path.write_text(json.dumps({**meta, "notes": "the first sample of the new sleeve"}))
+    assert not load_session(folder).sample_data

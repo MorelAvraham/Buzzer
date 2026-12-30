@@ -27,6 +27,10 @@ This reads the session folder from the app (`<base>_hand.csv`, `_meta.json`, mar
 
 The command writes a folder with `report.html` (summary, per-shot table, IMU plot with shot markers, clock sync) and `summary.json`. Vision runs only when a video and a marked court are both there; otherwise it is skipped. `--no-video` skips vision even then.
 
+Without a video the shots come from the hand sensor. Then the time of a shot is the fastest turn of the hand. The report does not show a release time, because how far the release is from this turn has not been measured yet.
+
+`run_session.py` below makes the page for the results. Use `buzzer.report` when there is no video, when the recording stopped in a crash, or to see the raw signals and the clocks.
+
 The folder `sample/demo_session` is **sample data**, made up so the command has something to run on. It is not a recording.
 
 ```bash

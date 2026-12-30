@@ -10,15 +10,13 @@ import pandas as pd
 from consistency import summary
 from court import load_court
 from joint_angle import at_release, joint_angle
-from marks import use_marks
+from marks import match_marks, use_marks
 from release_from_sensor import find_peaks
-from shots_from_session import parser, sensor_measures, shots_from_session, use_labels
+from shots_from_session import parser, shots_from_session, use_labels
 
 VISION = Path(__file__).resolve().parents[2] / "vision"
 # Peak turning speed of a made-up or real free throw is hundreds of deg/s. Noise is a few deg/s.
 SENSOR_PEAK_DPS = 250.0
-# In the sample data the gyro peak comes about 15 ms after the release. Used only when there is no video.
-SENSOR_RELEASE_BEFORE_PEAK_MS = 15.0
 
 
 def _args():
@@ -67,34 +65,34 @@ def run_vision_into(session, work, warnings):
 
 
 def shots_from_sensor(hand, marks):
-    """One row per gyro peak. Made or missed comes from the marks, or stays empty."""
-    peaks = find_peaks(hand, SENSOR_PEAK_DPS)
+    """One row per fast turn of the hand, the snap. Made or missed comes from the marks, or stays empty.
+
+    There is no release time here. How far the release is from the snap has not been measured yet, so without a video
+    the report shows the time of the snap and does not guess the release.
+    """
     rows = []
-    for n, (peak_t, peak_dps) in enumerate(peaks, start=1):
-        release = peak_t - SENSOR_RELEASE_BEFORE_PEAK_MS
-        row = {
+    for n, (peak_t, peak_dps) in enumerate(find_peaks(hand, SENSOR_PEAK_DPS), start=1):
+        rows.append({
             "shot": n,
-            "release_t_ms": int(round(release)),
+            "snap_t_ms": int(round(peak_t)),
             "made": np.nan,
             "gyro_peak_dps": round(float(peak_dps), 1),
-            "gyro_peak_t_ms": int(round(peak_t)),
-            "gyro_peak_minus_release_ms": int(round(peak_t - release)),
-        }
-        row.update(sensor_measures(hand, release, 300, 200))
-        rows.append(row)
+        })
     shots = pd.DataFrame(rows)
     given = 0
     if marks is not None and len(shots):
-        shots, given = use_marks(shots, marks)
-        # use_marks copies video made into made_video; sensor shots had no video answer.
-        if "made_video" in shots.columns:
-            shots = shots.drop(columns=["made_video"])
+        marks = marks.sort_values("t_ms").reset_index(drop=True)
+        for i, made in zip(match_marks(shots["snap_t_ms"].tolist(), marks), marks["made"]):
+            if i is not None:
+                shots.loc[i, "made"] = int(made)
+                given += 1
     return shots, given
 
 
 def add_joints(session, shots, notes):
-    if shots is None or not len(shots) or "release_t_ms" not in shots:
+    if shots is None or not len(shots):
         return shots
+    at = "release" if "release_t_ms" in shots else "snap"
     pairs = [("elbow", "upper", "forearm"), ("wrist", "forearm", "hand")]
     for name, a, b in pairs:
         if a not in session.sensors or b not in session.sensors:
@@ -104,7 +102,8 @@ def add_joints(session, shots, notes):
         except ValueError as e:
             notes[name.capitalize()] = f"no angle, {e}"
             continue
-        more = pd.DataFrame([at_release(angle, t, name) for t in shots["release_t_ms"]], index=shots.index)
+        more = pd.DataFrame([at_release(angle, t, name) for t in shots[f"{at}_t_ms"]], index=shots.index)
+        more.columns = [c.replace("release", at) for c in more.columns]
         shots = pd.concat([shots, more], axis=1)
         notes[name.capitalize()] = (
             f"from the sensors on the {a} and the {b}, hinge misfit {details['hinge_misfit']}"
@@ -173,6 +172,7 @@ def analyse(session, no_video=False, work=None):
     elif hand is not None:
         shots, marks_used = shots_from_sensor(hand, session.marks)
         source = "hand sensor"
+        notes["Time of a shot"] = "the fastest turn of the hand. The release is not known without the video"
         notes["Made or missed"] = (
             f"from the marks in the app, {marks_used} of {len(session.marks)} marks belong to a shot"
             if session.marks is not None

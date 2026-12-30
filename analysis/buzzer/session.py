@@ -55,12 +55,8 @@ class LoadedSession:
 
 
 def _is_sample(folder, meta):
-    if (folder / "SAMPLE.txt").exists():
-        return True
-    notes = str(meta.get("notes") or "")
-    player = str(meta.get("player") or "")
-    blob = f"{folder.name} {notes} {player} {meta.get('session') or ''}".lower()
-    return bool(meta.get("sample_data")) or "sample" in blob or "made up" in blob or "synthetic" in blob
+    """Only what says it on purpose. A real session can have the word sample in its notes."""
+    return (folder / "SAMPLE.txt").exists() or bool(meta.get("sample_data"))
 
 
 def discover(folder):
