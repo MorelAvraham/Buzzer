@@ -50,8 +50,13 @@ data class SessionDetails(
     val shots: List<ShotResult>,
     val frames: List<BallFrame>,
     val problems: List<String>,
+    /** When the video starts and ends on the phone clock. Null without frametimes.csv, as in the sample. */
+    val video: VideoSpan? = null,
 ) {
     fun path(shot: ShotResult): BallPath? = BallPath.of(frames, shot.releaseMs)
+
+    /** Where [shot] is in the video file, or null if the video does not show it. */
+    fun clip(shot: ShotResult): ShotClip? = video?.let { ShotClip.of(shot.releaseMs, it) }
 
     companion object {
         const val SAMPLE = "sample"
@@ -90,6 +95,7 @@ data class SessionDetails(
                 snaps = hand?.let(SnapDetector::find) ?: emptyList(),
                 shots = read("_shots.csv", ShotsCsv::read) ?: emptyList(),
                 frames = read("_frames.csv", FramesCsv::read) ?: emptyList(),
+                video = read("_frametimes.csv", FrameTimesCsv::span),
                 problems = problems,
             )
         }

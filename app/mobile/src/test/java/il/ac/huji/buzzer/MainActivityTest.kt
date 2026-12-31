@@ -9,6 +9,7 @@ import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -217,5 +218,30 @@ class MainActivityTest {
         composeRule.onNodeWithText("This session is not on the phone").assertExists()
         composeRule.onNodeWithText("Back").performClick()
         composeRule.onNodeWithText("No recordings yet").assertExists()
+    }
+
+    @Test
+    fun aShotOfARecordingOffersItsVideo() {
+        val name = "20261201_P01_S01"
+        val dir = File(SessionController.sessionsDir(app), name).also { it.mkdirs() }
+        File(dir, "${name}_video.mp4").writeBytes(ByteArray(16))
+        File(dir, "${name}_frametimes.csv").writeText("frame,t_ms,sensor_ts_ns,matched\n0,1000.000,1,1\n1,9000.000,2,1\n")
+        File(dir, "${name}_shots.csv").writeText(
+            "shot,release_t_ms,release_height_m,apex_height_m,release_angle_deg,made,gyro_peak_dps\n" +
+                "1,5000,2.1,3.9,52,1,900\n2,99000,2.1,3.9,52,0,900\n",
+        )
+        tab("Sessions").performClick()
+        composeRule.onNodeWithText("P01, session 1").performClick()
+        composeRule.waitUntil(10_000) {
+            composeRule.onAllNodes(hasContentDescription("Open shot 1")).fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithContentDescription("Open shot 1").performScrollTo().performClick()
+        waitFor("The video of this shot")
+        composeRule.onNodeWithText("Slow motion").assertExists()
+        back()
+        // Shot 2 was released after the video ended, so the screen has nothing to play.
+        composeRule.onNodeWithContentDescription("Open shot 2").performScrollTo().performClick()
+        waitFor("Against your other made shots")
+        composeRule.onNodeWithText("The video of this shot").assertDoesNotExist()
     }
 }

@@ -90,4 +90,22 @@ class SessionDetailsTest {
         }
         assertEquals(1, dir.listFiles()!!.size)
     }
+
+    @Test
+    fun aShotIsFoundInTheVideoOfItsOwnSession() {
+        val shots = "shot,release_t_ms,release_height_m,apex_height_m,release_angle_deg,made,gyro_peak_dps\n" +
+            "1,5000,2.1,3.9,52,1,900\n2,99000,2.1,3.9,52,0,900\n"
+        folder(
+            "shots.csv" to shots,
+            "frametimes.csv" to "frame,t_ms,sensor_ts_ns,matched\n0,1000.000,1,1\n1,1033.000,2,1\n2,9000.000,3,1\n",
+        )
+        val d = load()
+        assertEquals(VideoSpan(1_000.0, 9_000.0), d.video)
+        assertEquals(ShotClip(2_500, 6_500, 4_000), d.clip(d.shots[0]))
+        // The second release is after the end of the video, so there is nothing to play.
+        assertNull(d.clip(d.shots[1]))
+        // The sample has no video at all.
+        val sample = SessionDetails.sample(ApplicationProvider.getApplicationContext<Context>())
+        assertNull(sample.clip(sample.shots[0]))
+    }
 }
