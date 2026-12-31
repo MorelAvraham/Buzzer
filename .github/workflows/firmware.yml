@@ -1,0 +1,49 @@
+name: firmware
+
+on:
+  pull_request:
+    paths: ["firmware/**", ".github/workflows/firmware.yml"]
+  push:
+    branches: [main]
+    paths: ["firmware/**", ".github/workflows/firmware.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: firmware-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  logic:
+    name: logic tests on a laptop
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: make
+        working-directory: firmware/sleeve/test
+
+  build:
+    name: build for the board
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      # The same ESP-IDF version as in firmware/README.md. One file per stage, to flash at address 0x0.
+      - name: Build stage 1 and stage 2
+        uses: espressif/esp-idf-ci-action@v1
+        with:
+          esp_idf_version: v5.5.4
+          target: esp32s3
+          path: firmware/sleeve
+          command: ./build_all.sh
+
+      - name: Upload the files to flash
+        uses: actions/upload-artifact@v4
+        with:
+          name: buzzer-sleeve-firmware
+          path: firmware/sleeve/out/*.bin
+          if-no-files-found: error
