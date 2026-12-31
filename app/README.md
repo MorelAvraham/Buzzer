@@ -2,7 +2,7 @@
 
 The Android phone app, in Kotlin. It connects to the sleeve over BLE, records the video and the sleeve data on one clock, lets a person mark the made and missed shots, and compares every shot with the player's own made shots.
 
-Status: version 0.4. The logic is tested on a computer. **An earlier version ran on one phone on 26 December 2026. This version has not run on a phone, and no version has recorded a real sleeve.** Issues #17 to #23 say what is left to check on a device.
+Status: version 0.5. The logic is tested on a computer. **An earlier version ran on one phone on 26 December 2026. This version has not run on a phone, and no version has recorded a real sleeve.** Issues #17 to #23 say what is left to check on a device.
 
 ## Stage 1 needs only three things
 
@@ -10,7 +10,7 @@ Status: version 0.4. The logic is tested on a computer. **An earlier version ran
 2. **Record** the video and the sensor data on one clock.
 3. **Export** the files for the laptop analysis, named as in [data/README.md](../data/README.md).
 
-The app also has the first part of stage 2: it finds shots in the sensor data while recording and compares them, see [Comparison during a session](#comparison-during-a-session). Finding the ball in the video on the phone, and playing the video of a shot, are not written. The app can show the results that the laptop analysis wrote.
+The app also has the first part of stage 2: it finds shots in the sensor data while recording and compares them, see [Comparison during a session](#comparison-during-a-session). Finding the ball in the video on the phone is not written, because U1 has to show first that the laptop version works on our own video. The app can show the results that the laptop analysis wrote, and plays the video of each shot.
 
 ## Screens
 
@@ -23,7 +23,7 @@ The bar at the bottom has five places. During a recording it is hidden, so a wro
 | Record | Record | Set up with a framing guide, record with a clock, a live graph and counters, buttons for made and missed, then what was saved. Works upright and on its side. Starts with the player code and the choices of the last session | #22 |
 | Sessions | Sessions | Every recording, what is missing, its size | #22 |
 | Sessions | Session | The hand sensor over the whole session with the wrist snaps marked, the files, share and delete. With results from the laptop also the shots | #22 |
-| Sessions | Shot | The path of the ball, the wrist at the release, and the difference from the player's other made shots | |
+| Sessions | Shot | The path of the ball, the video of the shot at full speed and at a quarter of it, the wrist at the release, and the difference from the player's other made shots | |
 | Tools | Tools | The colours of the app (Auto, Dark, Light) and the three checks below | |
 | Tools | Video test | Video only, at 30, 60 or 120 fps, how many frames got a time, and the real frame rate of the file | #20 |
 | Tools | Camera info | Timestamp source and frame rates of each camera, copied as a table | #17 |
@@ -32,6 +32,10 @@ The bar at the bottom has five places. During a recording it is hidden, so a wro
 **The sample session is made up.** Home and Sessions open a sample with three shots, copied from `analysis/sample` with the output of `analysis/shots_from_session.py`. It shows what the analysis looks like. Every sample screen, and the fake sleeve, shows a **Sample data** badge. A real recording never shows that badge.
 
 **Results from the laptop.** Share a session, run the laptop analysis, then press **Add results from the laptop** on the session screen and pick `shots.csv`, and after that `frames.csv`. The app checks the columns and saves the files next to the recording.
+
+**The video of a shot.** With results from the laptop, the shot screen plays the recording from 1.5 s before the release until 2.5 s after it, once, and again on **Play again** or **Slow motion**. The place in the file is the release time minus the time of the first frame in `frametimes.csv`. The two lengths are guesses. This has not run on a phone, and the tests cannot play a video: they check the times and that the panel is there (`analysis/ShotClipTest.kt`).
+
+**What the sleeve says about itself.** Once a second the board reports its firmware version, which sensors answer and what it lost before Bluetooth ([format](../firmware/README.md#status-report)). The Sleeve screen shows this under **Connection details**, and a red notice names a sensor that does not answer. The version goes to `firmware_version` in `meta.json`. With firmware older than 0.3 these rows are not there.
 
 **Wrist snaps.** The app marks every turn of the hand faster than 300 °/s, at least one second apart (`analysis/SnapDetector.kt`). The numbers are guesses. They have only been tried on made-up data, and the app does not know if a snap was a shot.
 
@@ -63,13 +67,13 @@ Colours are in `ui/theme/Theme.kt`, type in `ui/theme/Type.kt`, the building blo
 
 | Package | What it does | Stage |
 |---|---|---|
-| `ble` | Packet decoder, lost packet count, BLE scan and connect, commands, time pings | 1 (read), 2 (vibration) |
+| `ble` | Packet decoder, lost packet count, BLE scan and connect, commands, time pings, the status report of the board | 1 (read), 2 (vibration) |
 | `sync` | Board clock unwrap and the board time to phone time mapping | 1 |
 | `camera` | CameraX video with a time for every frame, camera info | 1 |
-| `analysis` | Reads `hand.csv`, `shots.csv` and `frames.csv`, finds wrist snaps, averages the made shots, turns pixels into the ball path in metres. `LiveFeedback.kt` compares the shots during a session | 1, 2 |
+| `analysis` | Reads `hand.csv`, `shots.csv` and `frames.csv`, finds wrist snaps, averages the made shots, turns pixels into the ball path in metres, finds a shot in the video file. `LiveFeedback.kt` compares the shots during a session | 1, 2 |
 | `record` | Session names, `hand.csv`, with the full sleeve also `forearm.csv` and `upper.csv`, `meta.json`, and the session that ties video and sensor together | 1 |
 | `ui` | The screens, the design and the graphs | 1 |
-| `shots`, `replay` | Finding the ball on the phone, and replay | 2, not started |
+| `shots` | Finding the ball on the phone | 2, not started |
 
 ## One session on the phone
 
@@ -239,8 +243,8 @@ On Windows, use `gradlew.bat` instead of `./gradlew`.
 
 On a Linux machine without a phone or an emulator, with JDK 21 and Android SDK platform 37:
 
-- `./gradlew testDebugUnitTest lintDebug assembleDebug` passes: 200 tests, 0 failures, lint with 0 errors.
-- The tests cover the packet decoder (with a packet written byte by byte), lost packets, the clock mapping (with a simulated clock that runs 100 ppm fast), the CSV files, the matching of video frames to camera reports (with dropped frames, a changing exposure and 10 minutes at 120 frames per second), a phone in Hebrew, session names, `meta.json`, the live graph (with lost packets and a clock that starts again), wrist snaps, the average of the made shots, the ball path, importing results, marking shots and taking a mark back, the comparison during a session with one and more sensors, that each screen opens, and that the sample is marked as made up.
+- `./gradlew testDebugUnitTest lintDebug assembleDebug` passes: 257 tests, 0 failures, lint with 0 errors.
+- The tests cover the packet decoder (with a packet written byte by byte), lost packets, the clock mapping (with a simulated clock that runs 100 ppm fast), the CSV files, the matching of video frames to camera reports (with dropped frames, a changing exposure and 10 minutes at 120 frames per second), a phone in Hebrew, session names, `meta.json`, the live graph (with lost packets and a clock that starts again), wrist snaps, the average of the made shots, the ball path, importing results, marking shots and taking a mark back, the status report of the board (with the same bytes as the firmware test), where a shot is in the video, the comparison during a session with one and more sensors, that each screen opens, and that the sample is marked as made up.
 - The recording screen is tested with a stand-in for the camera (`NoCamera.kt`): turning the phone during a recording, a new recording after a saved one, a camera that fails, leaving the app during a recording, and Android building the screen again.
 - The sleeve link is tested with Robolectric's stand-in for Bluetooth (`ble/SleeveLinkTest.kt`): connecting again after a drop, giving up, a try that takes too long, Bluetooth turned off and on, a search that finds nothing.
 - The screens were drawn on the computer, dark, light and on their side, with simulated Bluetooth packets and without a camera, and looked at.
@@ -260,6 +264,8 @@ Not checked: recording a session on a phone, 60 and 120 frames per second, turni
 - Press Home during a recording and check that the session is saved and the video plays.
 - With the fake sleeve on a second phone: walk away until the link drops, come back, and check that the live data starts again. Turn Bluetooth off and on.
 - Mark shots during a recording and check `marks.csv` against a paper list.
+- Add results from the laptop, open a shot and check that the video shows that shot, at both speeds.
+- With the fake sleeve on a second phone: check that **Connection details** shows firmware 0.0.0 and 1 of 1 sensors.
 - Refuse the camera permission twice and check that the button opens the app settings.
 - Read the light colours on a court in the sun.
 

@@ -3,7 +3,8 @@
 # Buzzer
 
 [![app](https://github.com/MorelAvraham/Buzzer/actions/workflows/app.yml/badge.svg?branch=main)](https://github.com/MorelAvraham/Buzzer/actions/workflows/app.yml)
-[![python and firmware tests](https://github.com/MorelAvraham/Buzzer/actions/workflows/python.yml/badge.svg?branch=main)](https://github.com/MorelAvraham/Buzzer/actions/workflows/python.yml)
+[![firmware](https://github.com/MorelAvraham/Buzzer/actions/workflows/firmware.yml/badge.svg?branch=main)](https://github.com/MorelAvraham/Buzzer/actions/workflows/firmware.yml)
+[![python tests](https://github.com/MorelAvraham/Buzzer/actions/workflows/python.yml/badge.svg?branch=main)](https://github.com/MorelAvraham/Buzzer/actions/workflows/python.yml)
 
 Buzzer helps basketball players who train alone. The player wears a sensor sleeve on the shooting arm and puts a phone on a tripod to the side. The sleeve measures the arm, the camera measures the ball and the body, and the program shows what was different from the player's own made shots.
 
@@ -11,17 +12,30 @@ Final engineering project, Hebrew University of Jerusalem, course 67547, group 1
 
 ## Where we are
 
-Updated on 26 December 2026. **The code is written and tested on a computer. No shot of ours has been measured yet.**
+Updated on 31 December 2026. **The code is written and tested on a computer. No shot of ours has been measured yet.**
 
 | Part | What works on a computer | What was not checked |
 |---|---|---|
-| [App](app/) | Records video and up to three sensors on one clock. Marks made and missed shots. Compares each shot with the made shots and can ask the sleeve to vibrate | An earlier version ran on one phone. This one has not. No recording with a sleeve |
-| [Firmware](firmware/) | One sensor, or three sensors and three motors, over Bluetooth. Both versions compile | It has never run on a board |
+| [App](app/), version 0.5 | Records video and up to three sensors on one clock. Marks made and missed shots. Compares each shot with the made shots and can ask the sleeve to vibrate. Plays the video of each shot. Shows which sensors of the sleeve answer | An earlier version ran on one phone. This one has not. No recording with a sleeve |
+| [Firmware](firmware/), version 0.3 | One sensor, or three sensors and three motors, over Bluetooth. Reports its version, its sensors and what it lost. Restarts by itself if it hangs. GitHub builds both versions and gives a file to flash | It has never run on a board |
 | [Video analysis](vision/) | Finds the ball, the release, and made or missed. Found 29 of 29 shots in one public clip | Our own video. Shots that miss, because the clip has none |
 | [Session analysis](analysis/) | One page with the results of a session. Tables that answer the open questions | A real recording |
 | [Hardware](hardware/) | The parts are here, except the batteries, the sleeve, the tripod and the tape | Nothing is soldered or worn yet |
 
 What has to be measured next is in the [plan](docs/plan-to-june.md).
+
+### What is left
+
+Almost all of it needs a board, a phone or a player, and cannot be done at a desk.
+
+| Left to do | Why it waits |
+|---|---|
+| Run the firmware on a board and the app with a real sleeve | One sensor has to be soldered first, see [the wiring](firmware/README.md#wiring-for-stage-1) |
+| Answer U1 to U6 with our own shots | The programs that count the results are ready. The recordings are not |
+| Find the ball in the video on the phone | U1 has to show first that the laptop version is good enough on our own video |
+| A trained model for the ball or the release | It needs our own labelled video. The rules are in [models/](models/) |
+| Battery level of the sleeve | The board has no pin for it. It belongs to the motor and battery circuit, which is not drawn |
+| Our own board | Ordered only when the full sleeve works on the bench |
 
 ## How it works
 
@@ -93,22 +107,25 @@ python shots_from_session.py --sensor sample/synthetic_hand.csv --frames sample/
 
 **The app with two phones.** Download the debug APK from GitHub Actions, install it on both phones, and follow [this list](app/README.md#install-the-apk-from-github-actions). One phone plays the sleeve.
 
+**The sleeve board, without installing ESP-IDF.** Download the firmware file from GitHub Actions and flash it from the Chrome browser, as described in [firmware/README.md](firmware/README.md#flash-it-and-do-the-first-test). You need a Seeed XIAO ESP32S3 and a USB cable. Without a sensor the log says `no sensor`, which shows that the board works.
+
 **All the tests:**
 
 | Part | Command | Needs |
 |---|---|---|
 | Analysis and vision | `python -m pytest` in `analysis/` and in `vision/` | `pip install pytest` and the requirements of the folder |
 | Firmware logic | `make` in `firmware/sleeve/test/` | A C compiler |
+| Firmware for the board, both stages | `./build_all.sh` in `firmware/sleeve/` | ESP-IDF v5.5.4 |
 | App | `./gradlew testDebugUnitTest lintDebug` in `app/` | JDK 21 and the Android SDK |
 
-GitHub runs the tests of a part for every pull request that changes it.
+GitHub runs the tests of a part for every pull request that changes it, and for every change of `main`. The three marks at the top of this page show the last result.
 
 ## What is where
 
 | Folder | What is in it |
 |---|---|
 | [app/](app/) | Android app in Kotlin |
-| [firmware/](firmware/) | Firmware for the ESP32-S3 in C, the wiring, and the Bluetooth packet format |
+| [firmware/](firmware/) | Firmware for the ESP32-S3 in C, the wiring, and the Bluetooth format that the app and the board share |
 | [vision/](vision/) | From a video to the ball, the release and the body, in Python |
 | [analysis/](analysis/) | From a recording to the numbers and the result page, in Python |
 | [hardware/](hardware/) | Parts and prices |

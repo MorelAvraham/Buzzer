@@ -6,8 +6,8 @@ A proposal for the team, 26 December 2026. The dates of January are the same as 
 
 | Part | State | What is missing |
 |---|---|---|
-| App | Records video and up to three sensor points on one clock, and the made and missed marks. Tests pass | A check with a real sleeve |
-| Firmware | One sensor, and three sensors with three motors. Both compile, the logic is tested on a laptop | It has never run on a board |
+| App | Records video and up to three sensor points on one clock, and the made and missed marks. Plays the video of a shot. Tests pass | A check with a real sleeve |
+| Firmware | One sensor, and three sensors with three motors. Both compile on GitHub, which gives a file to flash. The logic is tested on a laptop. The board reports its version and which sensors answer | It has never run on a board. No battery level, that waits for the circuit |
 | Holders | Drawn, print files exist | Nothing is printed. The battery has to be measured first |
 | Video analysis | Finds the ball, the release and the result. Checked on one public clip with 29 made shots | Our own video, and shots that miss |
 | Answers to U1 to U6 | Scripts that count the results and print the tables | The measurements |
