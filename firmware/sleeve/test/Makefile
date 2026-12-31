@@ -1,5 +1,5 @@
 FLAGS = -std=gnu17 -O1 -g -Wall -Wextra -fsanitize=address,undefined -I../main -Istubs
-LOGIC = ../main/packet.c ../main/commands.c ../main/timestamp.c ../main/fifo_slots.c
+LOGIC = ../main/packet.c ../main/commands.c ../main/timestamp.c ../main/fifo_slots.c ../main/status.c
 ST = ../components/lsm6dsv16x
 
 test: build/logic build/imu1 build/imu3 build/vibration

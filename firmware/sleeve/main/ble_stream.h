@@ -17,3 +17,6 @@ int ble_stream_mtu(void);
 
 // Sends one sensor packet. Returns false if it was dropped, for example because the link is too slow.
 bool ble_stream_send(const uint8_t *packet, size_t size);
+
+// Sends the status report of status.h. Returns false if the phone does not listen to Status.
+bool ble_stream_send_status(const uint8_t *report, size_t size);

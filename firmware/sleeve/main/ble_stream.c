@@ -30,7 +30,7 @@ static uint16_t data_handle, status_handle;
 static uint8_t own_address_type;
 static volatile uint16_t connection = BLE_HS_CONN_HANDLE_NONE;
 static volatile int wanted_rate;
-static volatile bool data_on;
+static volatile bool data_on, status_on;
 static uint8_t last_reply[PING_REPLY_BYTES];
 
 static void advertise(void);
@@ -55,6 +55,11 @@ static bool notify(uint16_t handle, const void *data, size_t size)
 }
 
 bool ble_stream_send(const uint8_t *packet, size_t size) { return notify(data_handle, packet, size); }
+
+bool ble_stream_send_status(const uint8_t *report, size_t size)
+{
+    return status_on && notify(status_handle, report, size);
+}
 
 static int on_control(struct ble_gatt_access_ctxt *ctxt, int64_t now_us)
 {
@@ -124,7 +129,7 @@ static int on_gap(struct ble_gap_event *event, void *arg)
             return 0;
         }
         wanted_rate = 0;
-        data_on = false;
+        data_on = status_on = false;
         connection = event->connect.conn_handle;
         ESP_LOGI(TAG, "a phone connected");
         // Longer packets on the air, so one notification is one packet.
@@ -144,11 +149,12 @@ static int on_gap(struct ble_gap_event *event, void *arg)
         connection = BLE_HS_CONN_HANDLE_NONE;
         vibration_stop_all();
         wanted_rate = 0;
-        data_on = false;
+        data_on = status_on = false;
         advertise();
         return 0;
     case BLE_GAP_EVENT_SUBSCRIBE:
         if (event->subscribe.attr_handle == data_handle) data_on = event->subscribe.cur_notify;
+        if (event->subscribe.attr_handle == status_handle) status_on = event->subscribe.cur_notify;
         return 0;
     case BLE_GAP_EVENT_MTU:
         ESP_LOGI(TAG, "MTU %u", event->mtu.value);

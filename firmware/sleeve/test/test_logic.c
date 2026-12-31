@@ -8,6 +8,7 @@
 #include "fifo_slots.h"
 #include "packet.h"
 #include "points.h"
+#include "status.h"
 #include "timestamp.h"
 
 static int checks, failures;
@@ -127,6 +128,40 @@ static void fifo_words(void)
     CHECK(f.incomplete == 1);
 }
 
+// The same report as handMadeReport in the app test SleeveStatusTest.
+static void status_report_is_the_one_the_app_reads(void)
+{
+    static const uint8_t expected[STATUS_REPORT_BYTES] = {
+        0x21, 0x01, 0, 3, 0, 3, 0x05, 0xF0, 0x00, 0x02, 0x00, 0x00, 0x00, 0xFF, 0xFF, 1, 0, 0xFF,
+    };
+    status_report_t r = {
+        .major = 0, .minor = 3, .patch = 0, .points = 3, .sensors = 0x05, .rate_hz = 240,
+        .dropped = { 2, 0, 70000 }, .overruns = { 1, 0, 300 },
+    };
+    uint8_t out[STATUS_REPORT_BYTES];
+    status_report_encode(out, &r);
+    CHECK(memcmp(out, expected, sizeof expected) == 0);
+}
+
+static void version_text(void)
+{
+    uint8_t a, b, c;
+    status_version("0.3.0", &a, &b, &c);
+    CHECK(a == 0 && b == 3 && c == 0);
+    status_version("12.34.56", &a, &b, &c);
+    CHECK(a == 12 && b == 34 && c == 56);
+    status_version("1.2-beta", &a, &b, &c);
+    CHECK(a == 1 && b == 2 && c == 0);
+    status_version("2", &a, &b, &c);
+    CHECK(a == 2 && b == 0 && c == 0);
+    status_version("999999.1.1", &a, &b, &c);
+    CHECK(a == 255 && b == 1 && c == 1);
+    status_version("v1.2.3", &a, &b, &c); // what `git describe` would give is not a number
+    CHECK(a == 0 && b == 0 && c == 0);
+    status_version("", &a, &b, &c);
+    CHECK(a == 0 && b == 0 && c == 0);
+}
+
 int main(void)
 {
     packet_is_the_one_the_app_reads();
@@ -134,6 +169,8 @@ int main(void)
     commands();
     clock_line();
     fifo_words();
+    status_report_is_the_one_the_app_reads();
+    version_text();
     printf("%d checks, %d failed\n", checks, failures);
     return failures != 0;
 }

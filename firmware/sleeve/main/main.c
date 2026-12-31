@@ -8,6 +8,7 @@
 #include "driver/gpio.h"
 #include "esp_app_desc.h"
 #include "esp_log.h"
+#include "esp_task_wdt.h"
 #include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
@@ -17,6 +18,7 @@
 #include "imu.h"
 #include "packet.h"
 #include "points.h"
+#include "status.h"
 #include "vibration.h"
 
 #define PIN_LED 21 // the user light of the XIAO, on when the pin is low
@@ -24,6 +26,7 @@
 #define READ_EVERY_MS 10
 #define MAX_READ 64
 #define TRY_AGAIN_US 2000000
+#define REPORT_EVERY_US 1000000
 
 static const char *TAG = "sleeve";
 static volatile bool sensor_ok[POINTS];
@@ -36,7 +39,7 @@ typedef struct {
     uint16_t seq; // every point counts its own packets
     int rate_hz;  // of the stream, 0 when nothing is sent
     int sensor_hz;
-    uint32_t sent, dropped, total;
+    uint32_t sent, dropped, overruns, total;
     int64_t printed_us, try_us;
 } stream_t;
 
@@ -112,7 +115,7 @@ static void serve(stream_t *s)
         s->sensor_hz = target;
         s->n = 0;
         s->rate_hz = streaming ? target : 0;
-        s->sent = s->dropped = s->total = 0;
+        s->sent = s->dropped = s->overruns = s->total = 0;
         s->printed_us = esp_timer_get_time();
         return;
     }
@@ -131,7 +134,10 @@ static void serve(stream_t *s)
         s->try_us = 0;
         return;
     }
-    if (lost) ESP_LOGW(TAG, "%s: samples were lost, they were read too late", names[s->point]);
+    if (lost) {
+        s->overruns++;
+        ESP_LOGW(TAG, "%s: samples were lost, they were read too late", names[s->point]);
+    }
     s->total += n;
     if (streaming) {
         for (int i = 0; i < n; i++) add(s, &samples[i]);
@@ -149,11 +155,36 @@ static void serve(stream_t *s)
     }
 }
 
+// Tells the phone what the board knows and the phone cannot see: the version, which sensors answer, and
+// what was lost on the board before it reached Bluetooth.
+static void report(void)
+{
+    status_report_t r = { .points = POINTS, .rate_hz = (uint16_t)ble_stream_wanted_rate() };
+    status_version(esp_app_get_description()->version, &r.major, &r.minor, &r.patch);
+    for (int i = 0; i < POINTS; i++) {
+        if (sensor_ok[i]) r.sensors |= (uint8_t)(1u << i);
+        r.dropped[i] = streams[i].dropped;
+        r.overruns[i] = streams[i].overruns;
+    }
+    uint8_t bytes[STATUS_REPORT_BYTES];
+    status_report_encode(bytes, &r);
+    ble_stream_send_status(bytes, sizeof bytes);
+}
+
 static void sensor_task(void *arg)
 {
     for (int i = 0; i < POINTS; i++) streams[i].point = i;
+    // If this task ever hangs, the board starts again by itself. On an arm nobody can press the button.
+    esp_task_wdt_add(NULL);
+    int64_t reported_us = 0;
     for (;;) {
         for (int i = 0; i < POINTS; i++) serve(&streams[i]);
+        int64_t now = esp_timer_get_time();
+        if (now - reported_us >= REPORT_EVERY_US) {
+            report();
+            reported_us = now;
+        }
+        esp_task_wdt_reset();
         vTaskDelay(pdMS_TO_TICKS(READ_EVERY_MS));
     }
 }

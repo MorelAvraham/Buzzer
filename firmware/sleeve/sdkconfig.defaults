@@ -21,3 +21,6 @@ CONFIG_BT_NIMBLE_SVC_GAP_DEVICE_NAME="Buzzer sleeve"
 # 1 ms ticks, so the sensor can be read every 10 ms.
 CONFIG_FREERTOS_HZ=1000
 CONFIG_ESP_DEFAULT_CPU_FREQ_MHZ_240=y
+
+# A task that hangs for 5 s restarts the board. The motors are off after a restart and the app connects again.
+CONFIG_ESP_TASK_WDT_PANIC=y
