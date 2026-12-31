@@ -84,6 +84,9 @@ class SessionController(
     ) {
         val marks = ShotMarks()
 
+        /** From the report of the board. Kept, because the link can be down when the session ends. */
+        var firmware: String? = null
+
         /** For every mark, whether it was given to a shot that the sleeve found. */
         val given = ArrayList<Boolean>()
 
@@ -263,6 +266,7 @@ class SessionController(
     ) {
         val sensor = run.sensor
         val stats = sleeve.state.value
+        if (run.firmware == null) run.firmware = stats.board?.firmware
         val meta = SessionMeta(
             session = run.name.base,
             player = run.form.player,
@@ -283,6 +287,7 @@ class SessionController(
             frameGaps = result?.longGaps ?: 0,
             firstFrameSure = result?.startSure ?: true,
             sleeveAddress = if (sensor != null) stats.address else null,
+            firmwareVersion = if (sensor != null) run.firmware else null,
             sensorRateHz = if (sensor != null) run.form.sensorRateHz else null,
             sensorSamples = sensor?.sampleCount ?: 0,
             sensorPoints = points,

@@ -39,8 +39,10 @@ import il.ac.huji.buzzer.ble.FoundDevice
 import il.ac.huji.buzzer.ble.Link
 import il.ac.huji.buzzer.ble.LiveSignal
 import il.ac.huji.buzzer.ble.LiveTrace
+import il.ac.huji.buzzer.ble.SensorPoint
 import il.ac.huji.buzzer.ble.SleeveConnection
 import il.ac.huji.buzzer.ble.SleeveState
+import il.ac.huji.buzzer.ble.SleeveStatus
 import il.ac.huji.buzzer.ble.phoneNowMs
 import il.ac.huji.buzzer.ui.theme.Court
 import kotlinx.coroutines.delay
@@ -225,6 +227,7 @@ private fun ConnectedPanel(connection: SleeveConnection, state: SleeveState, rat
     } else {
         Explain("The sleeve is ready", "Look at the live data to check it, or go to Record and start.")
     }
+    boardProblem(state.board)?.let { Notice(it, Tone.BAD) }
     if (!state.streaming) {
         Choice("Samples per second (not decided yet)", SAMPLE_RATES, rateHz, onRate, { "$it" })
     }
@@ -235,6 +238,12 @@ private fun ConnectedPanel(connection: SleeveConnection, state: SleeveState, rat
         DetailRow("Rate set by the sleeve", state.nominalRateHz?.let { "${number(it, 0)} per second" } ?: "-")
         DetailRow("Out of order", count(state.outOfOrder))
         DetailRow("Not readable", count(state.badPackets))
+        state.board?.let { board ->
+            DetailRow("Firmware", board.firmware)
+            DetailRow("Sensors that answer", "${board.sensors.size} of ${board.points}")
+            DetailRow("Not sent by the sleeve", count(board.droppedTotal.toLong()))
+            DetailRow("Read too late by the sleeve", count(board.overrunTotal.toLong()))
+        }
     }
     QuietButton("Disconnect", { connection.disconnect() }, Modifier.fillMaxWidth(), color = Court.colors.bad)
 }
@@ -276,6 +285,21 @@ fun LinkQuality(state: SleeveState) {
             Stat("There and back", state.lastRoundTripMs?.let { number(it, 0) } ?: "-", Modifier.weight(1f), unit = "ms")
         }
     }
+}
+
+/** What a person has to repair on the sleeve itself, or null. The board reports it, the packets do not show it. */
+fun boardProblem(board: SleeveStatus?): String? {
+    val missing = board?.missing.orEmpty()
+    if (missing.isEmpty()) return null
+    val names = missing.map { pointName(it) }
+    if (names.size == 1) return "The sensor on the ${names[0]} does not answer. Check its cable."
+    return "The sensors on the ${names.dropLast(1).joinToString(", ")} and ${names.last()} do not answer. Check their cables."
+}
+
+fun pointName(point: SensorPoint): String = when (point) {
+    SensorPoint.HAND -> "hand"
+    SensorPoint.FOREARM -> "forearm"
+    SensorPoint.UPPER_ARM -> "upper arm"
 }
 
 /** The link in words, and how worried to be. [silent] is from [dataIsSilent]. */

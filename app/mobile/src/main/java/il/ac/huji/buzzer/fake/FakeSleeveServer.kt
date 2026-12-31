@@ -65,6 +65,7 @@ class FakeSleeveServer(context: Context) {
     private val outbox = ArrayDeque<ByteArray>()
     private val pingOut = ArrayDeque<ByteArray>()
     private var waitingForSent = false
+    private var statusOn = false
 
     private val _state = MutableStateFlow(FakeSleeveState())
     val state: StateFlow<FakeSleeveState> = _state.asStateFlow()
@@ -183,6 +184,19 @@ class FakeSleeveServer(context: Context) {
         }
     }
 
+    /** Once a second, what the real board says about itself. Sent like a ping reply, on Status. */
+    private val report = object : Runnable {
+        override fun run() {
+            if (!statusOn || device == null) return
+            // One report waiting is enough when the link is slow.
+            if (pingOut.none { it.size == il.ac.huji.buzzer.ble.SleeveStatus.SIZE }) {
+                pingOut.addLast(fakeStatus(_state.value.streamingHz, _state.value.packetsDropped).encode())
+                sendNext()
+            }
+            handler.postDelayed(this, REPORT_MS)
+        }
+    }
+
     /** One notification at a time. Ping replies go first, on Status, so their delay stays short. */
     private fun sendNext() {
         if (waitingForSent) return
@@ -251,6 +265,8 @@ class FakeSleeveServer(context: Context) {
                 } else if (d == device) {
                     device = null
                     waitingForSent = false
+                    statusOn = false
+                    handler.removeCallbacks(report)
                     stopStreaming()
                     _state.update { it.copy(connected = null, notifying = false) }
                 }
@@ -266,9 +282,14 @@ class FakeSleeveServer(context: Context) {
             preparedWrite: Boolean, responseNeeded: Boolean, offset: Int, value: ByteArray,
         ) {
             if (responseNeeded) server?.sendResponse(d, requestId, BluetoothGatt.GATT_SUCCESS, 0, null)
-            if (descriptor.characteristic.uuid == BuzzerGatt.SENSOR_DATA) {
-                val on = value.contentEquals(BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE)
-                handler.post { _state.update { it.copy(notifying = on) } }
+            val on = value.contentEquals(BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE)
+            when (descriptor.characteristic.uuid) {
+                BuzzerGatt.SENSOR_DATA -> handler.post { _state.update { it.copy(notifying = on) } }
+                BuzzerGatt.STATUS -> handler.post {
+                    statusOn = on
+                    handler.removeCallbacks(report)
+                    if (on) handler.post(report)
+                }
             }
         }
 
@@ -298,6 +319,7 @@ class FakeSleeveServer(context: Context) {
 
     companion object {
         const val TICK_MS = 10L
+        const val REPORT_MS = 1_000L
 
         /** About 1 s of packets. More than this and the link is not keeping up. */
         const val MAX_OUTBOX = 20

@@ -119,4 +119,22 @@ class SmallRulesTest {
         assertEquals(3, old.save().size)
         assertEquals(Tab.TOOLS, old.tab)
     }
+
+    @Test
+    fun aSensorThatDoesNotAnswerIsNamed() {
+        val all = il.ac.huji.buzzer.ble.SensorPoint.entries
+        val ok = il.ac.huji.buzzer.ble.SleeveStatus("0.3.0", 3, all.toSet(), 0, listOf(0, 0, 0), listOf(0, 0, 0))
+        assertEquals(null, boardProblem(null)) // older firmware sends no report
+        assertEquals(null, boardProblem(ok))
+        assertEquals(
+            "The sensor on the forearm does not answer. Check its cable.",
+            boardProblem(ok.copy(sensors = setOf(all[0], all[2]))),
+        )
+        assertEquals(
+            "The sensors on the hand, forearm and upper arm do not answer. Check their cables.",
+            boardProblem(ok.copy(sensors = emptySet())),
+        )
+        // The hand only sleeve has no arm sensors to miss.
+        assertEquals(null, boardProblem(ok.copy(points = 1, sensors = setOf(all[0]))))
+    }
 }

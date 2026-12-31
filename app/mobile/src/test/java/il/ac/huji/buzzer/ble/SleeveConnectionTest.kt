@@ -76,4 +76,21 @@ class SleeveConnectionTest {
         c.onNotification(BuzzerGatt.SENSOR_DATA, TestPackets.encode(n = 10), 0.0)
         assertEquals(LiveTrace.BINS, c.live.value.bins.size)
     }
+
+    @Test
+    fun keepsTheNewestReportOfTheBoard() {
+        val c = SleeveConnection(context)
+        val rec = Recorder()
+        c.listener = rec
+        assertEquals(null, c.state.value.board)
+        val report = SleeveStatus("0.3.0", 3, setOf(SensorPoint.HAND), 240, listOf(1, 0, 0), listOf(0, 0, 0))
+        c.onNotification(BuzzerGatt.STATUS, report.encode(), 1_000.0)
+        assertEquals(report, c.state.value.board)
+        // A report is not a ping reply.
+        assertEquals(0, rec.pings.size)
+        // A disconnect forgets it, so the next sleeve is not described by this one.
+        c.disconnect()
+        c.linkLost(null, 0)
+        assertEquals(null, c.state.value.board)
+    }
 }

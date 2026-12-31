@@ -62,6 +62,8 @@ data class SleeveState(
     val lastPacketMs: Double? = null,
     /** Phone time when streaming was last asked for, so a stream that never starts is noticed. */
     val streamingSinceMs: Double? = null,
+    /** The newest report of the board about itself. Null until one arrives, and for firmware older than 0.3. */
+    val board: SleeveStatus? = null,
 )
 
 /** Gets every decoded packet and every ping, for example to record them. */
@@ -307,7 +309,7 @@ class SleeveConnection(context: Context) {
         closeGatt()
         _state.update {
             if (it.link == Link.IDLE || it.link == Link.SCANNING) it
-            else it.copy(link = Link.DISCONNECTED, streaming = false, attempt = 0, message = null)
+            else it.copy(link = Link.DISCONNECTED, streaming = false, attempt = 0, message = null, board = null)
         }
     }
 
@@ -355,6 +357,8 @@ class SleeveConnection(context: Context) {
         val wasConnected = _state.value.link == Link.CONNECTED
         cancelTimers()
         closeGatt()
+        // A report of the old link says nothing about the next one.
+        _state.update { it.copy(board = null) }
         if (address == null) {
             // Asked for by disconnect(), which has set the state already.
             return
@@ -404,7 +408,7 @@ class SleeveConnection(context: Context) {
         retries = 0
         cancelTimers()
         closeGatt()
-        _state.update { it.copy(link = Link.DISCONNECTED, streaming = false, attempt = 0, message = message) }
+        _state.update { it.copy(link = Link.DISCONNECTED, streaming = false, attempt = 0, message = message, board = null) }
     }
 
     // ---- Commands ----
@@ -610,6 +614,10 @@ class SleeveConnection(context: Context) {
     }
 
     private fun handleStatus(value: ByteArray, now: Double) {
+        SleeveStatus.decode(value)?.let { report ->
+            _state.update { it.copy(board = report) }
+            return
+        }
         val reply = TimePing.decodeReply(value) ?: return
         val sent = synchronized(lock) { pendingPings.remove(reply.phoneMsEcho) } ?: return
         listener?.onPing(sent, now, reply.boardUs)

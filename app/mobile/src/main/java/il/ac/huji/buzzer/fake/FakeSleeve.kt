@@ -5,6 +5,7 @@ import il.ac.huji.buzzer.ble.GyroRange
 import il.ac.huji.buzzer.ble.RawSample
 import il.ac.huji.buzzer.ble.SensorPacketEncoder
 import il.ac.huji.buzzer.ble.SensorPoint
+import il.ac.huji.buzzer.ble.SleeveStatus
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import kotlin.math.exp
@@ -103,6 +104,21 @@ class FakeStream(
         return packets
     }
 }
+
+/**
+ * The report of the fake sleeve about itself: a hand sensor that always answers. Its firmware is 0.0.0,
+ * which no real board has, so a recording shows that it came from a phone.
+ */
+fun fakeStatus(streamingHz: Int?, packetsDropped: Long): SleeveStatus = SleeveStatus(
+    firmware = FAKE_FIRMWARE,
+    points = 1,
+    sensors = setOf(SensorPoint.HAND),
+    rateHz = streamingHz ?: 0,
+    dropped = listOf(packetsDropped.coerceIn(0, 0xFFFF).toInt(), 0, 0),
+    overruns = listOf(0, 0, 0),
+)
+
+const val FAKE_FIRMWARE = "0.0.0"
 
 /** Commands the phone writes to the Control characteristic (firmware/README.md). */
 sealed interface FakeCommand {

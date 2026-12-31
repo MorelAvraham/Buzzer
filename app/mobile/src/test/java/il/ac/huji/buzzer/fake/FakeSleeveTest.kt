@@ -7,6 +7,7 @@ import il.ac.huji.buzzer.ble.RawSample
 import il.ac.huji.buzzer.ble.SensorPacketDecoder
 import il.ac.huji.buzzer.ble.SensorPacketEncoder
 import il.ac.huji.buzzer.ble.SensorPoint
+import il.ac.huji.buzzer.ble.SleeveStatus
 import il.ac.huji.buzzer.ble.TimePing
 import il.ac.huji.buzzer.record.SensorRecording
 import org.junit.Assert.assertEquals
@@ -132,5 +133,15 @@ class FakeSleeveTest {
             assertEquals(truePhoneMs, tMs, 0.5)
         }
         assertEquals(1.0 / (1 + 50e-6), mapping.rate, 1e-7)
+    }
+
+    @Test
+    fun theReportOfTheFakeSleeveIsReadable() {
+        val s = SleeveStatus.decode(fakeStatus(streamingHz = 240, packetsDropped = 70_000).encode())!!
+        assertEquals(FAKE_FIRMWARE, s.firmware)
+        assertEquals(emptyList<SensorPoint>(), s.missing)
+        assertEquals(240, s.rateHz)
+        assertEquals(65535, s.droppedTotal)
+        assertEquals(0, SleeveStatus.decode(fakeStatus(null, 0).encode())!!.rateHz)
     }
 }
